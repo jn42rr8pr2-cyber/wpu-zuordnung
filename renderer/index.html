@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>WPU-Zuordnung</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>WPU-Zuordnung</h1>
+  <button id="btnOpen" class="primary">CSV öffnen …</button>
+  <span id="fileName" class="muted"></span>
+  <div class="spacer"></div>
+  <label>Mindestgröße <input id="defMin" type="number" min="0" value="6"></label>
+  <label>Höchstgröße <input id="defMax" type="number" min="1" value="30"></label>
+  <button id="btnXlsx" disabled>Excel exportieren</button>
+  <button id="btnPdf" disabled>PDF exportieren</button>
+</header>
+
+<main id="empty" class="drop">
+  <div>
+    <h2>CSV-Datei hierher ziehen oder „CSV öffnen“ klicken</h2>
+    <p>Spalten: <code>Schülername; Erstwunsch; Zweitwunsch</code> – Kopfzeile optional, Trennzeichen <code>;</code> oder <code>,</code>.</p>
+    <p class="muted">Ziel: Jede/r bekommt den Erst- oder Zweitwunsch, die Kurse erreichen ihre Mindestgröße, und möglichst viele bekommen den Erstwunsch.</p>
+  </div>
+</main>
+
+<main id="result" hidden>
+  <section id="stats" class="stats"></section>
+  <div class="cols">
+    <section class="card">
+      <h2>Kurse</h2>
+      <p class="muted small">Leere Felder = Standardwert oben.</p>
+      <table id="kurse"></table>
+    </section>
+    <section class="card grow">
+      <nav class="tabs">
+        <button data-tab="konflikte" class="active">Konflikte</button>
+        <button data-tab="listen">Kurslisten</button>
+        <button data-tab="alle">Alle Schüler/innen</button>
+      </nav>
+      <div id="tab-konflikte" class="tab"></div>
+      <div id="tab-listen" class="tab" hidden></div>
+      <div id="tab-alle" class="tab" hidden>
+        <input id="search" type="search" placeholder="Suchen …">
+        <table id="alle"></table>
+      </div>
+    </section>
+  </div>
+</main>
+<div id="toast" hidden></div>
+
+<script src="../src/csv.js"></script>
+<script src="../src/assign.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

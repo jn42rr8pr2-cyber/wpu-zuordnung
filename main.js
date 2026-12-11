@@ -1,0 +1,110 @@
+// WPU-Zuordnung – Hauptprozess (Electron)
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const ExcelJS = require('exceljs');
+
+let win;
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280, height: 860, minWidth: 900, minHeight: 600,
+    title: 'WPU-Zuordnung',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  win.setMenuBarVisibility(false);
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+app.whenReady().then(createWindow);
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
+
+const handle = (name, fn) => ipcMain.handle(name, async (_e, ...args) => {
+  try { return { ok: true, data: await fn(...args) }; }
+  catch (err) { return { ok: false, error: err.message || String(err) }; }
+});
+
+handle('csv-open', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'CSV-Datei mit Wahlen öffnen', properties: ['openFile'],
+    filters: [{ name: 'CSV', extensions: ['csv', 'txt'] }]
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const f = r.filePaths[0];
+  return { name: path.basename(f), bytes: new Uint8Array(fs.readFileSync(f)) };
+});
+
+async function saveDialog(title, defaultName, ext, label) {
+  const r = await dialog.showSaveDialog(win, {
+    title, defaultPath: path.join(app.getPath('documents'), defaultName),
+    filters: [{ name: label, extensions: [ext] }]
+  });
+  return r.canceled ? null : r.filePath;
+}
+
+// ---------- Excel ----------
+handle('export-xlsx', async (res, baseName) => {
+  const file = await saveDialog('Als Excel speichern', `${baseName}.xlsx`, 'xlsx', 'Excel');
+  if (!file) return null;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'WPU-Zuordnung';
+  const bold = (ws) => { ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; };
+  const wunschText = (w) => (w === 1 ? 'Erstwunsch' : w === 2 ? 'Zweitwunsch' : 'ohne Platz');
+
+  const ws1 = wb.addWorksheet('Zuordnung');
+  ws1.columns = [
+    { header: 'Name', key: 'name', width: 30 }, { header: 'Kurs', key: 'kurs', width: 24 },
+    { header: 'Bekommen', key: 'w', width: 14 }, { header: 'Erstwunsch', key: 'erstwunsch', width: 24 },
+    { header: 'Zweitwunsch', key: 'zweitwunsch', width: 24 }
+  ];
+  [...res.zuordnung].sort((a, b) => a.name.localeCompare(b.name, 'de'))
+    .forEach((z) => {
+      const row = ws1.addRow({ ...z, w: wunschText(z.wunsch) });
+      if (!z.wunsch) row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE2E2' } };
+    });
+  bold(ws1); ws1.autoFilter = 'A1:E1';
+
+  const ws2 = wb.addWorksheet('Kurse');
+  ws2.columns = [
+    { header: 'Kurs', key: 'name', width: 24 }, { header: 'Teilnehmende', key: 'anzahl', width: 14 },
+    { header: 'Min', key: 'min', width: 8 }, { header: 'Max', key: 'max', width: 8 },
+    { header: 'Erstwahlen', key: 'erst', width: 12 }, { header: 'Zweitwahlen', key: 'zweit', width: 12 },
+    { header: 'Status', key: 'status', width: 20 }
+  ];
+  res.kurse.forEach((k) => ws2.addRow(k)); bold(ws2);
+
+  const ws3 = wb.addWorksheet('Kurslisten');
+  const maxLen = Math.max(0, ...res.kurse.map((k) => k.mitglieder.length));
+  ws3.columns = res.kurse.map((k) => ({ header: `${k.name} (${k.anzahl})`, width: 26 }));
+  for (let i = 0; i < maxLen; i++) ws3.addRow(res.kurse.map((k) => k.mitglieder[i] || ''));
+  bold(ws3);
+
+  const ws4 = wb.addWorksheet('Konflikte');
+  ws4.columns = [{ header: 'Art', width: 24 }, { header: 'Betrifft', width: 30 }, { header: 'Details', width: 70 }];
+  const k = res.konflikte;
+  k.ohnePlatz.forEach((z) => ws4.addRow(['Ohne Platz', z.name, `${z.grund} (Wünsche: ${z.erstwunsch || '–'} / ${z.zweitwunsch || '–'})`]));
+  k.unterMin.forEach((u) => ws4.addRow(['Kurs unter Mindestgröße', u.kurs, `${u.anzahl} von mindestens ${u.min}; ${u.grund}`]));
+  k.hinweise.forEach((h) => ws4.addRow(['Hinweis', '', h]));
+  if (!k.ohnePlatz.length && !k.unterMin.length && !k.hinweise.length) ws4.addRow(['–', '', 'Keine Konflikte']);
+  bold(ws4);
+
+  await wb.xlsx.writeFile(file);
+  return file;
+});
+
+// ---------- PDF ----------
+handle('export-pdf', async (html, baseName) => {
+  const file = await saveDialog('Als PDF speichern', `${baseName}.pdf`, 'pdf', 'PDF');
+  if (!file) return null;
+  const pw = new BrowserWindow({ show: false, webPreferences: { javascript: false } });
+  try {
+    await pw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    const pdf = await pw.webContents.printToPDF({
+      pageSize: 'A4', printBackground: true,
+      margins: { top: 0.6, bottom: 0.6, left: 0.6, right: 0.6 }
+    });
+    fs.writeFileSync(file, pdf);
+  } finally { pw.destroy(); }
+  return file;
+});
+
+handle('show-file', async (f) => { shell.showItemInFolder(f); return true; });

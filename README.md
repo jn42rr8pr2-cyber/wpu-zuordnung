@@ -1,0 +1,27 @@
+# WPU-Zuordnung
+
+Desktop-Programm (Windows und Mac), das Schülerinnen und Schüler nach Erst- und Zweitwunsch auf WPU-Kurse verteilt.
+
+## Vorgehen
+1. **CSV öffnen** (oder in das Fenster ziehen). Spalten: `Schülername; Erstwunsch; Zweitwunsch`. Kopfzeile optional, Trennzeichen `;`, `,` oder Tab, UTF-8 oder Excel-Standard (Windows-1252). Beispiel: `beispiel.csv`.
+2. **Mindest- und Höchstgröße** oben einstellen (Standard 6 / 30). In der Kurstabelle lassen sich Werte je Kurs abweichend setzen.
+3. Ergebnis prüfen: Übersicht, **Konflikte**, Kurslisten, alle Schüler/innen.
+4. **Excel** (Blätter: Zuordnung, Kurse, Kurslisten, Konflikte) oder **PDF** (Übersicht, Konflikte, je Kurs eine Seite, Gesamtliste) exportieren.
+
+## Wie verteilt wird
+Optimale Lösung per Min-Cost-Flow, Ziele in dieser Rangfolge:
+1. Jede/r bekommt Erst- oder Zweitwunsch.
+2. Jeder Kurs erreicht seine Mindestgröße.
+3. Möglichst viele bekommen den Erstwunsch.
+
+Höchstgrößen werden nie überschritten. Was nicht erfüllbar ist, wird nur als Konflikt gemeldet (keine Zwangszuteilung).
+
+## Entwicklung
+```
+npm install
+npm test
+npm start
+```
+
+## Installer bauen
+GitHub → Actions → „Installer bauen“ → *Run workflow*. Danach liegt die `.exe` unter *Releases* bzw. *Artifacts*. Die App ist nicht signiert (Windows: SmartScreen → *Weitere Informationen* → *Trotzdem ausführen*).

@@ -1,0 +1,59 @@
+{
+  "name": "wpu-zuordnung",
+  "version": "0.1.0",
+  "description": "Schülerinnen und Schüler nach Erst- und Zweitwunsch auf WPU-Kurse verteilen",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "author": "Felix",
+  "license": "UNLICENSED",
+  "private": true,
+  "productName": "WPU-Zuordnung",
+  "build": {
+    "appId": "de.felix.wpuzuordnung",
+    "productName": "WPU-Zuordnung",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "renderer/**",
+      "node_modules/**"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.education"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

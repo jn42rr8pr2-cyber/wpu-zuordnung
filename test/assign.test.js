@@ -1,0 +1,91 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { assign } = require('../src/assign');
+const { parseStudents } = require('../src/csv');
+
+const mk = (list) => list.map(([name, w1, w2]) => ({ name, w1, w2 }));
+
+// Brute force: alle Kombinationen 1./2. Wunsch, Ziel lexikografisch
+function brute(students, min, max) {
+  let best = null;
+  const n = students.length;
+  for (let m = 0; m < 1 << n; m++) {
+    const cnt = {}; let erst = 0;
+    students.forEach((s, i) => { const k = m >> i & 1 ? s.w2 : s.w1; cnt[k] = (cnt[k] || 0) + 1; if (!(m >> i & 1)) erst++; });
+    if (Object.values(cnt).some((c) => c > max)) continue;
+    const courses = new Set(students.flatMap((s) => [s.w1, s.w2]));
+    const fehl = [...courses].reduce((a, c) => a + Math.max(0, min - (cnt[c] || 0)), 0);
+    const score = [fehl, -erst];
+    if (!best || score[0] < best[0] || (score[0] === best[0] && score[1] < best[1])) best = score;
+  }
+  return best;
+}
+
+test('alle bekommen Erstwunsch, wenn Platz ist', () => {
+  const r = assign(mk([['A', 'Chor', 'Theater'], ['B', 'Chor', 'Theater'], ['C', 'Theater', 'Chor']]), { min: 0, max: 30 });
+  assert.equal(r.stats.erst, 3);
+  assert.equal(r.konflikte.ohnePlatz.length, 0);
+});
+
+test('Höchstgröße wird eingehalten, Rest bekommt Zweitwunsch', () => {
+  const r = assign(mk([['A', 'X', 'Y'], ['B', 'X', 'Y'], ['C', 'X', 'Y']]), { min: 0, max: 2 });
+  assert.equal(r.stats.erst, 2); assert.equal(r.stats.zweit, 1);
+});
+
+test('Umsortieren maximiert Erstwünsche', () => {
+  // A: X>Y, B: X>Z, C: Y>X; max 1 -> A muss Y nicht nehmen wenn B Z nimmt...
+  const r = assign(mk([['A', 'X', 'Y'], ['B', 'Y', 'X'], ['C', 'X', 'Z']]), { min: 0, max: 1 });
+  assert.equal(r.stats.ohne, 0);
+  assert.equal(r.stats.erst, 2);
+});
+
+test('Konflikt: Erst- und Zweitwunsch voll', () => {
+  const r = assign(mk([['A', 'X', 'Y'], ['B', 'X', 'Y'], ['C', 'X', 'Y']]), { min: 0, max: 1 });
+  assert.equal(r.konflikte.ohnePlatz.length, 1);
+});
+
+test('Mindestgröße hat Vorrang vor Erstwünschen', () => {
+  const s = mk([['A', 'X', 'Y'], ['B', 'X', 'Y'], ['C', 'X', 'Y'], ['D', 'Y', 'X']]);
+  const r = assign(s, { min: 2, max: 30 });
+  assert.equal(r.konflikte.unterMin.length, 0);
+  assert.equal(r.stats.erst, 3);
+});
+
+test('Kurs mit zu wenigen Wahlen wird als Konflikt gemeldet', () => {
+  const r = assign(mk([['A', 'X', 'Y'], ['B', 'X', 'Y']]), { min: 6, max: 30 });
+  assert.ok(r.konflikte.unterMin.length >= 1);
+});
+
+test('Einzelwerte je Kurs überschreiben Standard', () => {
+  const r = assign(mk([['A', 'X', 'Y'], ['B', 'X', 'Y']]), { min: 0, max: 30, courses: { X: { min: 0, max: 1 } } });
+  assert.equal(r.kurse.find((k) => k.name === 'X').anzahl, 1);
+});
+
+test('Zufallsfälle: optimal laut Brute Force', () => {
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  const K = ['A', 'B', 'C', 'D'];
+  for (let t = 0; t < 300; t++) {
+    const n = 3 + Math.floor(rnd() * 8);
+    const s = Array.from({ length: n }, (_, i) => {
+      const a = K[Math.floor(rnd() * 4)]; let b; do b = K[Math.floor(rnd() * 4)]; while (b === a);
+      return { name: 'S' + i, w1: a, w2: b };
+    });
+    const min = Math.floor(rnd() * 3), max = min + 1 + Math.floor(rnd() * 3);
+    const best = brute(s, min, max);
+    const r = assign(s, { min, max });
+    if (!best) { assert.ok(r.stats.ohne > 0); continue; }
+    assert.equal(r.stats.ohne, 0, 'alle zugeordnet');
+    const fehl = r.kurse.reduce((a, k) => a + Math.max(0, k.min - k.anzahl), 0);
+    assert.deepStrictEqual([fehl, -r.stats.erst], best);
+    assert.ok(r.kurse.every((k) => k.anzahl <= k.max));
+  }
+});
+
+test('CSV: Kopfzeile, Semikolon, Anführungszeichen, Windows-1252', () => {
+  const r = parseStudents('Schülername;Erstwunsch;Zweitwunsch\r\n"Müller, Anna";Chor;Theater\r\n\r\nBen;Theater;Chor\r\n');
+  assert.equal(r.students.length, 2);
+  assert.equal(r.students[0].name, 'Müller, Anna');
+  const bytes = Buffer.from([0x4d, 0xfc, 0x6c, 0x6c, 0x65, 0x72, 0x3b, 0x58, 0x3b, 0x59]); // "Müller;X;Y" in cp1252
+  assert.equal(parseStudents(new Uint8Array(bytes)).students[0].name, 'Müller');
+  assert.equal(parseStudents('Anna,X,Y\nBen,Y,X').students.length, 2);
+});
