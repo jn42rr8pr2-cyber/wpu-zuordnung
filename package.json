@@ -1,6 +1,6 @@
 {
   "name": "wpu-zuordnung",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Schülerinnen und Schüler nach Erst- und Zweitwunsch auf WPU-Kurse verteilen",
   "main": "main.js",
   "scripts": {
@@ -9,7 +9,7 @@
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win"
   },
-  "author": "Felix",
+  "author": "Felix Bartels",
   "license": "UNLICENSED",
   "private": true,
   "productName": "WPU-Zuordnung",
@@ -52,7 +52,8 @@
     },
     "directories": {
       "buildResources": "build"
-    }
+    },
+    "copyright": "© 2026 Felix Bartels · erstellt mit Claude Opus 5.5"
   },
   "dependencies": {
     "exceljs": "^4.4.0"
