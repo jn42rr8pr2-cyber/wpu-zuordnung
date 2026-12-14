@@ -1,56 +1,68 @@
 // BO-Tag: Vorträge in 3 Runden verteilen.
 // Jede/r wählt 3 verschiedene Vorträge und besucht 3 verschiedene (einen je Runde).
 // Ziele (lexikografisch): jede/r hat 3 Vorträge > möglichst viele mit ≥1 Wunsch > ≥2 Wünsche > 3 Wünsche > Rangfolge.
-// Ein Vortrag läuft nur so viele Runden, wie seine Wahlen es brauchen (immer ab Runde 1):
-//   Wahlen ≤ Max → nur Runde 1, Wahlen ≤ 2·Max → Runde 1 und 2, sonst alle 3 Runden.
-// Reicht das nicht (zu wenig Plätze in späteren Runden, Überschneidungen), wird ein Vortrag um eine Runde erweitert.
+// Ein Vortrag läuft nur so viele Runden, wie seine Wahlen es brauchen:
+//   Wahlen ≤ Max → 1 Runde, Wahlen ≤ 2·Max → 2 Runden, sonst alle 3 Runden.
+// Welche Runde(n) das sind, wählt das Programm (Plätze je Runde ausgleichen, Überschneidungen vermeiden).
+// Reicht das nicht, wird ein Vortrag um eine Runde erweitert (mit Begründung).
 (function (root) {
   const MCF = (typeof module !== 'undefined' && module.exports) ? require('./assign').MinCostFlow : root.WpuAssign.MinCostFlow;
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const key = (s) => norm(s).toLocaleLowerCase('de');
   const RUNDEN = 3;
+  const ALLE = [0, 1, 2];
 
-  // Phase 1: welche 3 Vorträge besucht jede/r? anz[t] = Anzahl Runden, in denen t läuft (1–3).
-  // Pro Person höchstens 1 Vortrag, der nur in Runde 1 läuft, und höchstens 2, die nur bis Runde 2 laufen.
-  function waehle(studs, talks, anz) {
+  // Passen die Vorträge (Liste von Rundenmengen) einer Person auf verschiedene Runden?
+  // frei = Runden, die noch zur Verfügung stehen.
+  function passt(mengen, frei) {
+    if (!mengen.length) return true;
+    const [m, ...rest] = mengen;
+    return m.some((r) => frei.includes(r) && passt(rest, frei.filter((x) => x !== r)));
+  }
+
+  // Phase 1: welche 3 Vorträge besucht jede/r? rs[t] = Runden, in denen t läuft.
+  // Pro Person höchstens 1 Vortrag je Einzelrunde (Vorträge, die nur in Runde r laufen).
+  function waehle(studs, talks, rs) {
     const N = studs.length, K = talks.length;
     const C = 6 * N + 1, B = C * (N + 1), A = B * (N + 1), U = A * (N + 1) * 3 + 1;
-    // Knoten: S, je Schüler 5 (in, W, N, bis2, nur1), Vorträge, NONE, T
-    const S = 0, base = 1, t0 = base + 5 * N, NONE = t0 + K, T = NONE + 1;
+    const PRO = 9; // in, W, N, hub0-2 (Wunsch), hubN0-2 (Auffüllen)
+    const S = 0, base = 1, t0 = base + PRO * N, NONE = t0 + K, T = NONE + 1;
     const mcf = new MCF(T + 1);
     const alle = [];
     studs.forEach((s, i) => {
-      const sin = base + 5 * i, sw = sin + 1, sn = sin + 2, bis2 = sin + 3, nur1 = sin + 4;
+      const sin = base + PRO * i, sw = sin + 1, sn = sin + 2, hub = (r) => sin + 3 + r, hubN = (r) => sin + 6 + r;
       mcf.addEdge(S, sin, 3, 0);
       [-A, -B, -C].forEach((r) => mcf.addEdge(sin, sw, 1, r));
       mcf.addEdge(sin, sn, 3, 0);
       mcf.addEdge(sin, NONE, 3, U);
-      mcf.addEdge(sw, bis2, 2, 0);
-      mcf.addEdge(bis2, nur1, 1, 0);
+      ALLE.forEach((r) => { mcf.addEdge(sw, hub(r), 1, 0); mcf.addEdge(sn, hubN(r), 1, 0); });
       const ws = new Set(s.w);
       const edges = [];
       s.w.forEach((t, rank) => {
-        const von = anz[t] === 1 ? nur1 : anz[t] === 2 ? bis2 : sw;
+        const von = rs[t].length === 1 ? hub(rs[t][0]) : sw;
         edges.push({ t, e: mcf.addEdge(von, t0 + t, 1, rank) });
       });
-      // Auffüllen ohne Wunsch nur mit Vorträgen, die in allen Runden laufen
-      talks.forEach((_, t) => { if (!ws.has(t) && anz[t] === RUNDEN) edges.push({ t, e: mcf.addEdge(sn, t0 + t, 1, 0) }); });
+      // Auffüllen ohne Wunsch (kurze Vorträge nur nachrangig; ob es zeitlich passt, prüft die Nachbesserung)
+      talks.forEach((_, t) => {
+        if (ws.has(t)) return;
+        const von = rs[t].length === 1 ? hubN(rs[t][0]) : sn;
+        edges.push({ t, e: mcf.addEdge(von, t0 + t, 1, rs[t].length === RUNDEN ? 0 : 1) });
+      });
       alle.push(edges);
     });
-    talks.forEach((tk, t) => mcf.addEdge(t0 + t, T, Math.max(0, tk.max) * anz[t], 0));
+    talks.forEach((tk, t) => mcf.addEdge(t0 + t, T, Math.max(0, tk.max) * rs[t].length, 0));
     mcf.addEdge(NONE, T, 3 * N, 0);
     mcf.run(S, T, 3 * N);
     return alle.map((edges) => edges.filter((x) => x.e.cap === 0).map((x) => x.t));
   }
 
   // Phase 2: Vorträge der Schüler/innen auf Runden verteilen (Runde für Runde per Flow mit Untergrenzen)
-  function runden(sets, talks, anz) {
+  function runden(sets, talks, rs) {
     const N = sets.length, K = talks.length;
     const rest = sets.map((s) => [...s]);
     const plan = sets.map(() => Array(RUNDEN).fill(-1));
     for (let r = 0; r < RUNDEN; r++) {
-      const danach = RUNDEN - r - 1;
-      const spaeter = (t) => Math.max(0, anz[t] - r - 1); // Runden nach r, in denen t noch läuft
+      const spaeter = ALLE.filter((x) => x > r);
       const load = Array(K).fill(0);
       rest.forEach((s) => s.forEach((t) => load[t]++));
       const F = (N + 1) * (K + 1) * 4, P = N + 1;
@@ -58,18 +70,17 @@
       const mcf = new MCF(T + 1);
       const edges = rest.map((s, i) => {
         if (!s.length) return [];
-        // Dringend: gibt es eine Frist d, bis zu der genauso viele Vorträge enden wie Runden übrig sind?
-        let dringBis = -1;
-        for (let d = r; d < RUNDEN; d++) {
-          if (s.filter((t) => anz[t] - 1 <= d).length >= d - r + 1) { dringBis = d; break; }
-        }
-        mcf.addEdge(S, s0 + i, 1, s.length > danach ? -F : 0);
-        return s.filter((t) => anz[t] > r).map((t) => ({ t, e: mcf.addEdge(s0 + i, t0 + t, 1, dringBis >= 0 && anz[t] - 1 <= dringBis ? -F : 0) }));
+        // Erlaubt jetzt: Vortrag läuft in Runde r und der Rest passt danach noch
+        const erlaubt = s.filter((t) => rs[t].includes(r) && passt(s.filter((x) => x !== t).map((x) => rs[x]), spaeter));
+        const restPasst = passt(s.map((x) => rs[x]), spaeter);
+        mcf.addEdge(S, s0 + i, 1, restPasst ? 0 : -F);
+        // Leicht bevorzugen: Vorträge mit wenigen verbleibenden Runden zuerst
+        return erlaubt.map((t) => ({ t, e: mcf.addEdge(s0 + i, t0 + t, 1, rs[t].filter((x) => x > r).length) }));
       });
       talks.forEach((tk, t) => {
-        if (anz[t] <= r) return;
+        if (!rs[t].includes(r)) return;
         const max = Math.max(0, tk.max);
-        const lower = Math.min(max, Math.max(0, load[t] - spaeter(t) * tk.max));
+        const lower = Math.min(max, Math.max(0, load[t] - rs[t].filter((x) => x > r).length * tk.max));
         if (lower > 0) mcf.addEdge(t0 + t, T, lower, -P);
         if (max - lower > 0) mcf.addEdge(t0 + t, T, max - lower, 0);
       });
@@ -80,6 +91,32 @@
       });
     }
     return { plan };
+  }
+
+  // Rundenmengen für kurze Vorträge wählen: Plätze je Runde ausgleichen, gemeinsame Wahlen nicht in dieselbe Einzelrunde.
+  function rundenWaehlen(talks, anz, studs, N) {
+    const rs = talks.map((_, t) => (anz[t] === RUNDEN ? [...ALLE] : null));
+    const kap = [0, 0, 0];
+    rs.forEach((m, t) => m && m.forEach((r) => (kap[r] += talks[t].max)));
+    const zusammen = talks.map(() => new Map()); // t -> (u -> Anzahl gemeinsamer Wahlen)
+    studs.forEach((s) => s.w.forEach((a) => s.w.forEach((b) => { if (a !== b) zusammen[a].set(b, (zusammen[a].get(b) || 0) + 1); })));
+    const kurz = talks.map((_, t) => t).filter((t) => !rs[t]).sort((a, b) => anz[a] - anz[b] || talks[b].max - talks[a].max);
+    const kandidaten = { 1: [[0], [1], [2]], 2: [[0, 1], [1, 2], [0, 2]] };
+    for (const t of kurz) {
+      let best = null, bestScore = Infinity;
+      for (const m of kandidaten[anz[t]]) {
+        // Konflikt: gemeinsame Wahl mit einem anderen kurzen Vortrag, der dieselbe Einzelrunde belegt
+        let konflikt = 0;
+        for (const [u, n] of zusammen[t]) if (rs[u] && rs[u].length < RUNDEN && m.length === 1 && rs[u].length === 1 && rs[u][0] === m[0]) konflikt += n;
+        const neu = kap.map((k, r) => k + (m.includes(r) ? talks[t].max : 0));
+        const fehlt = neu.reduce((a, k) => a + Math.max(0, N - k), 0);
+        const score = konflikt * 1e6 + fehlt * 1e3 - Math.min(...neu) + m[0] * 0.01;
+        if (score < bestScore) { bestScore = score; best = m; }
+      }
+      rs[t] = best;
+      best.forEach((r) => (kap[r] += talks[t].max));
+    }
+    return rs;
   }
 
   // students: [{name, w1, w2, w3, zeile?}], offers: [{titel, referent, raum, max}]
@@ -104,43 +141,55 @@
     const nachfrage = Array(K).fill(0);
     studs.forEach((s) => s.w.forEach((t) => nachfrage[t]++));
 
-    // Rundenzahl je Vortrag aus den Wahlen
+    // Rundenzahl je Vortrag aus den Wahlen, dann passende Runden wählen
     const anz = talks.map((tk, t) => (tk.max <= 0 ? RUNDEN : Math.min(RUNDEN, Math.max(1, Math.ceil(nachfrage[t] / tk.max)))));
+    const rs = rundenWaehlen(talks, anz, studs, N);
     const grund = Array(K).fill('');
-    const erweitern = (t, warum) => { if (anz[t] >= RUNDEN) return false; anz[t]++; grund[t] = warum; return true; };
-    const kapRunde = (r) => talks.reduce((a, tk, t) => a + (anz[t] > r ? tk.max : 0), 0);
-    // Runde 2 und 3 müssen für alle reichen
-    for (const r of [1, 2]) {
+    const kapRunde = (r) => talks.reduce((a, tk, t) => a + (rs[t].includes(r) ? tk.max : 0), 0);
+    // Um eine Runde erweitern: die Runde mit den wenigsten Plätzen (oder die angegebene)
+    const erweitern = (t, warum, runde) => {
+      if (rs[t].length >= RUNDEN) return false;
+      const frei = ALLE.filter((r) => !rs[t].includes(r));
+      const r = runde != null && frei.includes(runde) ? runde : frei.sort((a, b) => kapRunde(a) - kapRunde(b) || a - b)[0];
+      rs[t] = [...rs[t], r].sort(); grund[t] = warum; return true;
+    };
+    // Jede Runde muss für alle reichen
+    for (const r of ALLE) {
       while (kapRunde(r) < N) {
-        const t = talks.map((_, i) => i).filter((i) => anz[i] === r && talks[i].max > 0).sort((a, b) => talks[b].max - talks[a].max)[0];
+        const t = talks.map((_, i) => i).filter((i) => !rs[i].includes(r) && talks[i].max > 0).sort((a, b) => talks[b].max - talks[a].max)[0];
         if (t == null) break;
-        erweitern(t, `sonst zu wenig Plätze in Runde ${r + 1}`);
+        erweitern(t, `sonst zu wenig Plätze in Runde ${r + 1}`, r);
       }
     }
     const probleme = [];
-    for (const r of [0, 1, 2]) if (kapRunde(r) < N) probleme.push(`Zu wenig Plätze: Runde ${r + 1} hat ${kapRunde(r)} Plätze für ${N} Schüler/innen.`);
+    for (const r of ALLE) if (kapRunde(r) < N) probleme.push(`Zu wenig Plätze: Runde ${r + 1} hat ${kapRunde(r)} Plätze für ${N} Schüler/innen.`);
     if (talks.length < 3) probleme.push('Es gibt weniger als 3 Angebote.');
 
     // Nachbesserung: Vortrag um eine Runde erweitern, wenn
-    //  a) jemand einen Wunsch nur wegen der Rundenbegrenzung verliert, oder
-    //  b) sonst nicht alle 3 verschiedene Vorträge bekommen.
+    //  a) jemand einen Wunsch nur wegen der Rundenbegrenzung verliert,
+    //  b) die Vorträge einer Person nicht auf verschiedene Runden passen, oder
+    //  c) sonst nicht alle 3 verschiedene Vorträge bekommen.
     let sets, plan;
     for (let it = 0; it < 2 * K * RUNDEN + 2; it++) {
-      sets = waehle(studs, talks, anz);
+      sets = waehle(studs, talks, rs);
       let geaendert = false;
       studs.forEach((s, i) => {
-        const kurz = s.w.filter((t) => anz[t] < RUNDEN);
+        if (!passt(sets[i].map((t) => rs[t]), ALLE)) {
+          const t = [...sets[i]].sort((a, b) => rs[a].length - rs[b].length)[0];
+          if (erweitern(t, 'Überschneidung mit anderem kurzen Vortrag')) geaendert = true;
+          return;
+        }
+        const kurz = s.w.filter((t) => rs[t].length === 1);
         if (kurz.length < 2) return;
-        for (const t of kurz) if (!sets[i].includes(t) && anz[t] < RUNDEN && nachfrage[t] > 0) {
-          // Nur erweitern, wenn der Vortrag noch Platz hätte (sonst ist es kein Rundenproblem)
+        for (const t of kurz) if (!sets[i].includes(t) && rs[t].length < RUNDEN) {
           const belegt = sets.filter((x) => x.includes(t)).length;
-          if (belegt < talks[t].max * anz[t] && erweitern(t, 'Überschneidung mit anderem kurzen Vortrag')) geaendert = true;
+          if (belegt < talks[t].max * rs[t].length && erweitern(t, 'Überschneidung mit anderem kurzen Vortrag')) geaendert = true;
         }
       });
       if (geaendert) continue;
-      ({ plan } = runden(sets, talks, anz));
+      ({ plan } = runden(sets, talks, rs));
       const luecken = plan.some((p) => p.some((t) => t < 0));
-      const kandidat = talks.map((_, t) => t).filter((t) => anz[t] < RUNDEN && talks[t].max > 0).sort((a, b) => anz[a] - anz[b] || talks[b].max - talks[a].max)[0];
+      const kandidat = talks.map((_, t) => t).filter((t) => rs[t].length < RUNDEN && talks[t].max > 0).sort((a, b) => rs[a].length - rs[b].length || talks[b].max - talks[a].max)[0];
       if (!luecken || kandidat == null) break;
       erweitern(kandidat, 'sonst bekommen nicht alle 3 Vorträge');
     }
@@ -153,9 +202,9 @@
         luecken: plan[i].filter((t) => t < 0).length };
     });
     const vortraege = talks.map((tk, t) => {
-      const teil = [0, 1, 2].map((r) => schueler.filter((_, i) => plan[i][r] === t).map((z) => z.name).sort((a, b) => a.localeCompare(b, 'de')));
-      return { ...tk, nachfrage: nachfrage[t], rundenAnzahl: anz[t], einmal: anz[t] === 1, erweitertGrund: grund[t],
-        angeboten: [0, 1, 2].map((r) => r < anz[t]), teilnehmer: teil };
+      const teil = ALLE.map((r) => schueler.filter((_, i) => plan[i][r] === t).map((z) => z.name).sort((a, b) => a.localeCompare(b, 'de')));
+      return { ...tk, nachfrage: nachfrage[t], rundenAnzahl: rs[t].length, runden: rs[t].map((r) => r + 1),
+        erweitertGrund: grund[t], angeboten: ALLE.map((r) => rs[t].includes(r)), teilnehmer: teil };
     });
     vortraege.forEach((v) => v.teilnehmer.forEach((l, r) => {
       if (l.length > v.max) probleme.push(`${v.titel}, Runde ${r + 1}: ${l.length} statt höchstens ${v.max}.`);
@@ -165,6 +214,9 @@
     return { schueler, vortraege, stats, konflikte: { probleme, hinweise } };
   }
 
-  const api = { boAssign };
+  // Runden als Text: [1] → „Runde 1“, [1,2] → „Runde 1 und 2“, [1,3] → „Runde 1 und 3“, [1,2,3] → „alle Runden“
+  const rundenText = (rr) => (rr.length === 3 ? 'alle Runden' : rr.length === 1 ? `Runde ${rr[0]}` : `Runde ${rr[0]} und ${rr[1]}`);
+
+  const api = { boAssign, rundenText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WpuBo = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -31,7 +31,7 @@ Vorträge von Referent/innen in **3 Runden** verteilen.
 1. **Angebote** eintragen (Titel, Referent/in, Raum, Max je Runde) oder per CSV laden (`Titel; Referent/in; Raum; Max`). Die Angebote bleiben gespeichert.
 2. **Schüler-CSV** öffnen: `Schülername; Wunsch 1; Wunsch 2; Wunsch 3`. Gewählte, noch nicht eingetragene Angebote werden ergänzt.
 3. Jede/r besucht 3 verschiedene Vorträge, einen je Runde. Ziele: alle haben 3 Vorträge > möglichst alle mindestens 1, dann 2, dann 3 Wünsche > Rangfolge der Wünsche.
-4. Vorträge laufen nur so viele Runden wie nötig, immer ab Runde 1: Wahlen ≤ Max → **nur Runde 1**, Wahlen ≤ 2 × Max → **Runde 1 und 2**, sonst alle drei. Reicht das nicht (zu wenig Plätze in Runde 2/3, Überschneidung zweier kurzer Vorträge bei einer Person, sonst bekämen nicht alle 3 Vorträge), wird der Vortrag um eine Runde erweitert und das angezeigt.
+4. Vorträge laufen nur so viele Runden wie nötig: Wahlen ≤ Max → **eine Runde**, Wahlen ≤ 2 × Max → **zwei Runden**, sonst alle drei. **Welche** Runde(n), wählt das Programm: Plätze je Runde ausgleichen und gemeinsam gewählte kurze Vorträge nicht in dieselbe Runde legen. Reicht das nicht, wird ein Vortrag um eine Runde erweitert und das angezeigt.
 5. **Wahlzettel (PDF)** aus den eingetragenen Angeboten: Name, Klasse, Liste der Vorträge mit Kästchen für Wunsch 1–3.
 6. Export: Excel (Schülerplan, Vorträge, Teilnehmerlisten, Probleme) und PDF (Übersicht, Plan je Schüler/in, eine Seite je Vortrag und Runde).
 
