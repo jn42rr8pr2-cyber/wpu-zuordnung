@@ -48,7 +48,7 @@ window.boLoadCsv = ({ name, data }) => {
   Object.assign(bo, { file: name, students, warnings });
   $('boFile').textContent = `${name} · ${students.length} Schüler/innen`;
   $('boLeer').hidden = true; $('boErgebnis').hidden = false;
-  $('boXlsx').disabled = $('boPdf').disabled = false;
+  $('boXlsx').disabled = $('boPdf').disabled = $('boRundenPdf').disabled = false;
   // Gewählte, aber noch nicht eingetragene Angebote ergänzen
   const da = new Set(bo.angebote.map((a) => String(a.titel).trim().toLowerCase()));
   const neu = [];
@@ -116,16 +116,30 @@ function boRenderPlan() {
 }
 
 // ---------- PDF ----------
-function boPdfHtml() {
-  const r = bo.result, s = r.stats, k = r.konflikte;
+// Eine Seite je Vortrag und Runde mit der Teilnehmerliste.
+function boRundenSeiten() {
   const datum = new Date().toLocaleDateString('de-DE');
   const seiten = [];
-  r.vortraege.forEach((v) => [0, 1, 2].forEach((rr) => {
+  bo.result.vortraege.forEach((v) => [0, 1, 2].forEach((rr) => {
     if (!v.angeboten[rr] || !v.teilnehmer[rr].length) return;
     seiten.push(`<div class="page"><h1>${esc(v.titel)} – Runde ${rr + 1}</h1>
       <div class="meta">${esc([v.referent, v.raum].filter(Boolean).join(' · '))}${v.referent || v.raum ? ' · ' : ''}${v.teilnehmer[rr].length} von ${v.max} Plätzen · BO-Tag, Stand ${datum}</div>
       <ol>${v.teilnehmer[rr].map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div>`);
   }));
+  return seiten;
+}
+
+function boRundenPdfHtml() {
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${PDF_CSS}</style></head><body>
+    <h1>BO-Tag – Vorträge je Runde</h1><div class="meta">${esc(bo.file)} · Stand ${new Date().toLocaleDateString('de-DE')}</div>
+    ${boRundenSeiten().join('')}
+  </body></html>`;
+}
+
+function boPdfHtml() {
+  const r = bo.result, s = r.stats, k = r.konflikte;
+  const datum = new Date().toLocaleDateString('de-DE');
+  const seiten = boRundenSeiten();
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${PDF_CSS}</style></head><body>
     <h1>BO-Tag – Vortragszuteilung</h1><div class="meta">${esc(bo.file)} · Stand ${datum}</div>
     <p>${s.n} Schüler/innen · 3 Wünsche: ${s.treffer[3]} · 2 Wünsche: ${s.treffer[2]} · 1 Wunsch: ${s.treffer[1]} · kein Wunsch: ${s.treffer[0]}</p>
@@ -210,6 +224,7 @@ $('boXlsx').onclick = async () => {
   catch (e) { toast('Fehler: ' + e.message); }
 };
 $('boPdf').onclick = () => exportPdf(boPdfHtml(), boBaseName());
+$('boRundenPdf').onclick = () => exportPdf(boRundenPdfHtml(), boBaseName() + ' Vorträge je Runde');
 $('boZettel').onclick = () => {
   if (!bo.angebote.some((a) => String(a.titel || '').trim())) { toast('Bitte zuerst Angebote eintragen.'); return; }
   exportPdf(boWahlzettelHtml(), 'Wahlzettel BO-Tag');
