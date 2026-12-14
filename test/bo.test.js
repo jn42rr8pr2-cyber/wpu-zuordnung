@@ -11,7 +11,7 @@ function pruefe(r, offers) {
   for (const v of r.vortraege) {
     v.teilnehmer.forEach((l, i) => {
       assert.ok(l.length <= max.get(v.titel), `${v.titel} R${i + 1} über Max`);
-      if (v.einmal && i > 0) assert.equal(l.length, 0, 'Einmal-Vortrag nur in Runde 1');
+      if (i >= v.rundenAnzahl) assert.equal(l.length, 0, `${v.titel} läuft nicht in Runde ${i + 1}`);
     });
   }
 }
@@ -64,4 +64,16 @@ test('Zufallsfälle: gültige Pläne, keine Probleme bei genug Plätzen', () => 
     assert.ok(voll, `Fall ${t}: alle haben 3 Vorträge (${r.konflikte.probleme.join('; ')})`);
     assert.equal(r.konflikte.probleme.length, 0, `Fall ${t}: ${r.konflikte.probleme.join('; ')}`);
   }
+});
+
+test('Mittlere Nachfrage: Vortrag läuft nur in Runde 1 und 2', () => {
+  const offers = [{ titel: 'A', max: 20 }, { titel: 'B', max: 20 }, { titel: 'C', max: 20 }, { titel: 'D', max: 10 }, { titel: 'E', max: 20 }];
+  const s = Array.from({ length: 40 }, (_, i) => ({ name: 'S' + i, w1: i < 15 ? 'D' : 'A', w2: 'B', w3: i < 15 ? 'E' : 'C' }));
+  const r = boAssign(s, offers);
+  pruefe(r, offers);
+  const d = r.vortraege.find((v) => v.titel === 'D');
+  assert.equal(d.rundenAnzahl, 2);
+  assert.deepStrictEqual(d.angeboten, [true, true, false]);
+  assert.equal(d.teilnehmer[0].length + d.teilnehmer[1].length, 15);
+  assert.equal(r.konflikte.probleme.length, 0);
 });

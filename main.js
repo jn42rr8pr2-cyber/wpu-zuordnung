@@ -155,7 +155,7 @@ handle('export-bo-xlsx', async (res, baseName) => {
   ws2.columns = [{ header: 'Vortrag', width: 30 }, { header: 'Referent/in', width: 24 }, { header: 'Raum', width: 10 },
     { header: 'Max je Runde', width: 13 }, { header: 'Wahlen', width: 9 }, { header: 'Runden', width: 10 },
     { header: 'Runde 1', width: 9 }, { header: 'Runde 2', width: 9 }, { header: 'Runde 3', width: 9 }];
-  res.vortraege.forEach((v) => ws2.addRow([v.titel, v.referent, v.raum, v.max, v.nachfrage, v.einmal ? 'nur 1' : '1–3',
+  res.vortraege.forEach((v) => ws2.addRow([v.titel, v.referent, v.raum, v.max, v.nachfrage, ['', 'nur 1', '1–2', '1–3'][v.rundenAnzahl],
     ...v.teilnehmer.map((l, i) => (v.angeboten[i] ? l.length : '–'))]));
   bold(ws2);
 

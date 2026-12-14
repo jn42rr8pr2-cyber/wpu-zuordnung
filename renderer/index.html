@@ -21,6 +21,7 @@
   <span id="boFile" class="muted"></span>
   <div class="spacer"></div>
   <label>Standard-Max je Runde <input id="boDefMax" type="number" min="1" value="20"></label>
+  <button id="boZettel">Wahlzettel (PDF)</button>
   <button id="boXlsx" disabled>Excel exportieren</button>
   <button id="boPdf" disabled>PDF exportieren</button>
   </span>
@@ -31,7 +32,7 @@
   <div class="cols">
     <section class="card bo-angebote">
       <h2>Angebote der Referent/innen</h2>
-      <p class="muted small">Max = Plätze je Runde. Leeres Max = Standardwert oben. Vorträge, die nicht öfter gewählt werden als ein Durchgang Plätze hat, laufen nur in Runde 1.</p>
+      <p class="muted small">Max = Plätze je Runde. Leeres Max = Standardwert oben. Wenig gewählte Vorträge laufen nur in Runde 1 (Wahlen ≤ Max) oder Runde 1 und 2 (Wahlen ≤ 2 × Max).</p>
       <table id="boAngebote"></table>
       <div class="row">
         <button id="boAdd">+ Angebot</button>
