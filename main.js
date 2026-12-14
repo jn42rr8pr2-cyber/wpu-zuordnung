@@ -10,7 +10,7 @@ function createWindow() {
     width: 1280, height: 860, minWidth: 900, minHeight: 600,
     title: 'WPU-Zuordnung',
     icon: path.join(__dirname, 'renderer', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -20,7 +20,20 @@ app.whenReady().then(createWindow);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 
-const handle = (name, fn) => ipcMain.handle(name, async (_e, ...args) => {
+// ---------- Sicherheit ----------
+// Nur die eigene Oberfläche (renderer/index.html im Hauptframe) darf den Hauptprozess aufrufen.
+const vomFenster = (e) => {
+  const f = e.senderFrame;
+  return !!f && !f.parent && /^file:\/\/.*\/renderer\/index\.html$/.test(f.url.split(/[?#]/)[0]);
+};
+// Keine Navigation weg von der App, keine neuen Fenster.
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('will-navigate', (ev, url) => { if (url !== wc.getURL()) ev.preventDefault(); });
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+});
+
+const handle = (name, fn) => ipcMain.handle(name, async (e, ...args) => {
+  if (!vomFenster(e)) return { ok: false, error: 'Nicht erlaubt' };
   try { return { ok: true, data: await fn(...args) }; }
   catch (err) { return { ok: false, error: err.message || String(err) }; }
 });
