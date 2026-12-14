@@ -40,7 +40,7 @@ tr.bad td { background: #fdf1f1; }
 .liste { border: 1px solid #dde2ea; border-radius: 8px; padding: 8px 12px; }
 .liste ol { margin: 4px 0 0; padding-left: 22px; }
 .w2 { color: #6b7587; font-size: 12px; }
-#search { width: 100%; padding: 6px 8px; margin-bottom: 8px; border: 1px solid #c6ceda; border-radius: 6px; font: inherit; }
+.suche { width: 100%; padding: 6px 8px; margin-bottom: 8px; border: 1px solid #c6ceda; border-radius: 6px; font: inherit; }
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #1d2433; color: #fff; padding: 8px 16px; border-radius: 8px; }
 .small-btn { padding: 1px 8px; font-size: 12px; }
 .stat.manuell { border-color: #9fb7dc; background: #eef3fb; }
@@ -54,8 +54,8 @@ table.los { margin-bottom: 16px; }
 .grow { overflow-x: auto; }
 td:first-child { white-space: nowrap; } .losbar select { min-width: 0; }
 /* Modus WPU / BO-Tag */
-.bar { display: contents; }
-body[data-mode="wpu"] .mode-bo, body[data-mode="bo"] .mode-wpu { display: none !important; }
+.bar { display: flex; flex-basis: 100%; align-items: center; gap: 12px; flex-wrap: wrap; }
+.inaktiv { display: none !important; }
 .modes { display: flex; gap: 2px; background: #eef2f8; border-radius: 8px; padding: 2px; }
 .modes button { border: none; background: none; padding: 4px 12px; border-radius: 6px; }
 .modes button.active { background: #1f4e8c; color: #fff; }

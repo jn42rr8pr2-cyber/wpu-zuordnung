@@ -3,80 +3,47 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
-<title>WPU-Zuordnung</title>
+<title>Schüler_innen Zuordnung</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-mode="wpu">
+<body>
 <header>
-  <h1>WPU-Zuordnung</h1>
-  <nav class="modes"><button data-mode="wpu" class="active">WPU-Kurse</button><button data-mode="bo">BO-Tag</button></nav>
-  <span class="mode-wpu bar">
-  <button id="btnOpen" class="primary">CSV öffnen …</button>
-  <span id="fileName" class="muted"></span>
-  <div class="spacer"></div>
-  <label>Mindestgröße <input id="defMin" type="number" min="0" value="6"></label>
-  <label>Höchstgröße <input id="defMax" type="number" min="1" value="30"></label>
-  <button id="btnXlsx" disabled>Excel exportieren</button>
-  <button id="btnPdf" disabled>PDF exportieren</button>
-  </span>
+  <h1>Schüler_innen Zuordnung</h1>
+  <nav class="modes">
+    <button data-mode="wpu" class="active">WPU</button>
+    <button data-mode="luetjenburg">Lütjenburg-Tag</button>
+    <button data-mode="bo">BO-Tag</button>
+    <button data-mode="vorlese">Vorlese-Tag</button>
+    <button data-mode="sprachen">Sprachenwahl</button>
+  </nav>
   <span class="mode-bo bar">
-  <button id="boOpen" class="primary">Schüler-CSV öffnen …</button>
+  <button id="boOpen" class="primary">Schülerdatei öffnen …</button>
   <span id="boFile" class="muted"></span>
   <div class="spacer"></div>
   <label>Standard-Max je Runde <input id="boDefMax" type="number" min="1" value="20"></label>
+  <button id="boZettel">Wahlzettel (PDF)</button>
   <button id="boXlsx" disabled>Excel exportieren</button>
   <button id="boPdf" disabled>PDF exportieren</button>
   </span>
 </header>
 
-<main id="empty" class="drop mode-wpu">
-  <div>
-    <h2>CSV-Datei hierher ziehen oder „CSV öffnen“ klicken</h2>
-    <p>Spalten: <code>Schülername; Erstwunsch; Zweitwunsch; Drittwunsch</code> (Drittwunsch optional) – Kopfzeile optional, Trennzeichen <code>;</code> oder <code>,</code>.</p>
-    <p class="muted">Ziel: Jede/r bekommt einen Wunsch (Drittwunsch nur als Ausweg), die Kurse erreichen ihre Mindestgröße, und möglichst viele bekommen den Erstwunsch.</p>
-  </div>
-</main>
-
-<main id="result" class="mode-wpu" hidden>
-  <section id="stats" class="stats"></section>
-  <div class="cols">
-    <section class="card">
-      <h2>Kurse</h2>
-      <p class="muted small">Min/Max lassen sich hier je Kurs ändern. Leere Felder = Standardwert oben.</p>
-      <table id="kurse"></table>
-    </section>
-    <section class="card grow">
-      <nav class="tabs">
-        <button data-tab="konflikte" class="active">Konflikte</button>
-        <button data-tab="listen">Kurslisten</button>
-        <button data-tab="alle">Alle Schüler/innen</button>
-      </nav>
-      <div id="tab-konflikte" class="tab"></div>
-      <div id="tab-listen" class="tab" hidden></div>
-      <div id="tab-alle" class="tab" hidden>
-        <input id="search" type="search" placeholder="Suchen …">
-        <table id="alle"></table>
-      </div>
-    </section>
-  </div>
-</main>
-<main id="bo" class="mode-bo">
+<main id="bo" class="mode-bo mit-signatur">
   <section id="boStats" class="stats"></section>
   <div class="cols">
     <section class="card bo-angebote">
       <h2>Angebote der Referent/innen</h2>
-      <p class="muted small">Max = Plätze je Runde. Leeres Max = Standardwert oben. Vorträge, die nicht öfter gewählt werden als ein Durchgang Plätze hat, laufen nur in Runde 1.</p>
+      <p class="muted small">Max = Plätze je Runde. Leeres Max = Standardwert oben. Wenig gewählte Vorträge laufen nur in Runde 1 (Wahlen ≤ Max) oder Runde 1 und 2 (Wahlen ≤ 2 × Max).</p>
       <table id="boAngebote"></table>
       <div class="row">
         <button id="boAdd">+ Angebot</button>
-        <button id="boImport">Angebote aus CSV …</button>
+        <button id="boImport">Angebote aus Datei …</button>
       </div>
     </section>
     <section class="card grow">
       <div id="boLeer" class="drop">
         <div>
-          <h2>Schüler-CSV hierher ziehen oder „Schüler-CSV öffnen“ klicken</h2>
-          <p>Spalten: <code>Schülername; Wunsch 1; Wunsch 2; Wunsch 3</code> – die Wünsche müssen wie die Angebotstitel heißen (Groß-/Kleinschreibung egal).</p>
+          <h2>Schülerdatei hierher ziehen oder „Schülerdatei öffnen“ klicken</h2>
+          <p>CSV oder Excel (auch itslearning-Export). Spalten: <code>Name; Wunsch 1; Wunsch 2; Wunsch 3</code> – die Wünsche müssen wie die Angebotstitel heißen (Groß-/Kleinschreibung egal).</p>
           <p class="muted">Jede/r besucht 3 verschiedene Vorträge, einen je Runde. Ziel: alle mindestens 2 Wünsche, möglichst viele alle 3.</p>
         </div>
       </div>
@@ -101,8 +68,10 @@
 <script src="../src/csv.js"></script>
 <script src="../src/assign.js"></script>
 <script src="../src/bo.js"></script>
-<script src="app.js"></script>
+<script src="common.js"></script>
+<script src="wahl.js"></script>
 <script src="bo.js"></script>
+<script src="start.js"></script>
 <script src="signatur.js"></script>
 </body>
 </html>

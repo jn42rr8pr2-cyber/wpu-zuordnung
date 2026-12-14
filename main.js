@@ -1,20 +1,23 @@
-// WPU-Zuordnung – Hauptprozess (Electron)
+// Schüler_innen Zuordnung – Hauptprozess (Electron)
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const ExcelJS = require('exceljs');
+const { xlsxAlsCsv } = require('./src/xlsx');
 
 let win;
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 900, minHeight: 600,
-    title: 'WPU-Zuordnung',
+    title: 'Schüler_innen Zuordnung',
     icon: path.join(__dirname, 'renderer', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
+// Gespeicherte Einstellungen (Standardwerte, BO-Angebote) bleiben trotz Umbenennung erhalten.
+app.setPath('userData', path.join(app.getPath('appData'), 'WPU-Zuordnung'));
 app.setAboutPanelOptions({ copyright: 'Felix Bartels · erstellt mit Claude Opus 5.5' });
 app.whenReady().then(createWindow);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
@@ -40,13 +43,19 @@ const handle = (name, fn) => ipcMain.handle(name, async (e, ...args) => {
 
 handle('csv-open', async () => {
   const r = await dialog.showOpenDialog(win, {
-    title: 'CSV-Datei mit Wahlen öffnen', properties: ['openFile'],
-    filters: [{ name: 'CSV', extensions: ['csv', 'txt'] }]
+    title: 'Datei mit Wahlen öffnen (CSV oder Excel)', properties: ['openFile'],
+    filters: [{ name: 'CSV oder Excel', extensions: ['csv', 'txt', 'xlsx'] }]
   });
   if (r.canceled || !r.filePaths[0]) return null;
   const f = r.filePaths[0];
-  return { name: path.basename(f), bytes: new Uint8Array(fs.readFileSync(f)) };
+  const buf = fs.readFileSync(f);
+  // Excel (auch itslearning-Export) wird hier in CSV-Text umgewandelt
+  if (/\.xlsx$/i.test(f)) return { name: path.basename(f), text: await xlsxAlsCsv(buf) };
+  return { name: path.basename(f), bytes: new Uint8Array(buf) };
 });
+
+// Excel-Datei per Drag & Drop: Inhalt kommt aus der Oberfläche
+handle('xlsx-text', async (bytes) => xlsxAlsCsv(Buffer.from(bytes)));
 
 async function saveDialog(title, defaultName, ext, label) {
   const r = await dialog.showSaveDialog(win, {
@@ -61,7 +70,7 @@ handle('export-xlsx', async (res, baseName) => {
   const file = await saveDialog('Als Excel speichern', `${baseName}.xlsx`, 'xlsx', 'Excel');
   if (!file) return null;
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'WPU-Zuordnung';
+  wb.creator = 'Schüler_innen Zuordnung';
   const bold = (ws) => { ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; };
   const wunschText = (w) => ['ohne Platz', 'Erstwunsch', 'Zweitwunsch', 'Drittwunsch', 'anderer Kurs'][w] || '';
 
@@ -128,7 +137,7 @@ handle('export-bo-xlsx', async (res, baseName) => {
   const file = await saveDialog('Als Excel speichern', `${baseName}.xlsx`, 'xlsx', 'Excel');
   if (!file) return null;
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'WPU-Zuordnung';
+  wb.creator = 'Schüler_innen Zuordnung';
   const bold = (ws) => { ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; };
   const mark = (z, r) => (z.runden[r] ? (z.wunschInRunde[r] ? '' : ' (kein Wunsch)') : '');
 
@@ -146,7 +155,7 @@ handle('export-bo-xlsx', async (res, baseName) => {
   ws2.columns = [{ header: 'Vortrag', width: 30 }, { header: 'Referent/in', width: 24 }, { header: 'Raum', width: 10 },
     { header: 'Max je Runde', width: 13 }, { header: 'Wahlen', width: 9 }, { header: 'Runden', width: 10 },
     { header: 'Runde 1', width: 9 }, { header: 'Runde 2', width: 9 }, { header: 'Runde 3', width: 9 }];
-  res.vortraege.forEach((v) => ws2.addRow([v.titel, v.referent, v.raum, v.max, v.nachfrage, v.einmal ? 'nur 1' : '1–3',
+  res.vortraege.forEach((v) => ws2.addRow([v.titel, v.referent, v.raum, v.max, v.nachfrage, ['', 'nur 1', '1–2', '1–3'][v.rundenAnzahl],
     ...v.teilnehmer.map((l, i) => (v.angeboten[i] ? l.length : '–'))]));
   bold(ws2);
 

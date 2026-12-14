@@ -26,8 +26,9 @@ function boInfoSpalten() {
     const nf = $('bo-nf-' + i), rd = $('bo-rd-' + i);
     if (!nf) return;
     nf.textContent = v ? v.nachfrage : '';
-    rd.innerHTML = !v ? '' : v.einmal ? '<span class="badge r1" title="Wenig gewählt: nur Runde 1">nur 1</span>'
-      : `<span class="badge r3" title="${esc(v.mehrfachGrund || 'häufig gewählt')}">1–3</span>`;
+    rd.innerHTML = !v ? '' : v.rundenAnzahl === 1 ? `<span class="badge r1" title="${esc(v.erweitertGrund || 'Wenig gewählt: nur Runde 1')}">nur 1</span>`
+      : v.rundenAnzahl === 2 ? `<span class="badge r1" title="${esc(v.erweitertGrund || 'Mittel gewählt: Runde 1 und 2')}">1–2</span>`
+      : `<span class="badge r3" title="${esc(v.erweitertGrund || 'häufig gewählt')}">1–3</span>`;
   });
 }
 
@@ -42,8 +43,8 @@ function boCompute(sofort) {
   boRender();
 }
 
-window.boLoadCsv = (name, bytes) => {
-  const { students, warnings } = WpuCsv.parseStudents(bytes);
+window.boLoadCsv = ({ name, data }) => {
+  const { students, warnings } = WpuCsv.parseStudents(data);
   if (!students.length) { toast('Keine Schüler/innen in der Datei gefunden.'); return; }
   Object.assign(bo, { file: name, students, warnings });
   $('boFile').textContent = `${name} · ${students.length} Schüler/innen`;
@@ -57,7 +58,8 @@ window.boLoadCsv = (name, bytes) => {
     if (k && !da.has(k)) { da.add(k); neu.push({ titel: String(w).trim(), referent: '', raum: '', max: '' }); }
   }));
   if (neu.length) {
-    bo.angebote.push(...neu); boSave(); boRenderAngebote();
+    bo.angebote.push(...neu); boSave(); dropZiele.bo = window.boLoadCsv;
+boRenderAngebote();
     toast(`${neu.length} gewählte Angebote ergänzt – bitte Referent/in und Max prüfen.`);
   }
   boCompute(true);
@@ -83,12 +85,14 @@ function boRender() {
   if (k.probleme.length) h += `<h2>Probleme (${k.probleme.length})</h2>` + k.probleme.map((x) => `<div class="konflikt">${esc(x)}</div>`).join('');
   if (wenig.length) h += `<h2>Weniger als 2 Wünsche erfüllt (${wenig.length})</h2>` + wenig.map((z) =>
     `<div class="konflikt"><b>${esc(z.name)}</b> – Wünsche: ${esc(z.wuensche.map((w) => w || '–').join(' / '))}; bekommt: ${esc(z.runden.map((x) => x || '–').join(' / '))}</div>`).join('');
-  const einmal = r.vortraege.filter((v) => v.einmal);
-  if (einmal.length) h += `<h2>Nur in Runde 1 (${einmal.length})</h2><p class="muted small">Diese Vorträge wurden höchstens so oft gewählt, wie ein Durchgang Plätze hat.</p>` +
-    `<div class="konflikt hinweis">${einmal.map((v) => `${esc(v.titel)} (${v.nachfrage} Wahlen, max. ${v.max})`).join(' · ')}</div>`;
-  const geoeffnet = r.vortraege.filter((v) => v.mehrfachGrund);
-  if (geoeffnet.length) h += `<h2>Trotz weniger Wahlen in allen Runden (${geoeffnet.length})</h2>` +
-    geoeffnet.map((v) => `<div class="konflikt hinweis"><b>${esc(v.titel)}</b>: ${esc(v.mehrfachGrund)}</div>`).join('');
+  for (const [n, txt] of [[1, 'Nur in Runde 1'], [2, 'Nur in Runde 1 und 2']]) {
+    const l = r.vortraege.filter((v) => v.rundenAnzahl === n);
+    if (l.length) h += `<h2>${txt} (${l.length})</h2>` +
+      `<div class="konflikt hinweis">${l.map((v) => `${esc(v.titel)} (${v.nachfrage} Wahlen, max. ${v.max} je Runde)`).join(' · ')}</div>`;
+  }
+  const erweitert = r.vortraege.filter((v) => v.erweitertGrund);
+  if (erweitert.length) h += `<h2>Mehr Runden als nötig (${erweitert.length})</h2>` +
+    erweitert.map((v) => `<div class="konflikt hinweis"><b>${esc(v.titel)}</b> läuft in ${v.rundenAnzahl} Runden: ${esc(v.erweitertGrund)}</div>`).join('');
   if (k.hinweise.length) h += `<h2>Hinweise zur Datei (${k.hinweise.length})</h2>` + k.hinweise.map((x) => `<div class="konflikt hinweis">${esc(x)}</div>`).join('');
   $('botab-probleme').innerHTML = h;
 
@@ -97,7 +101,7 @@ function boRender() {
     return z && !z.wunschInRunde[r0] ? ' <span class="nw">(kein Wunsch)</span>' : '';
   };
   $('botab-runden').innerHTML = [0, 1, 2].map((rr) => `<div class="runde"><h2>Runde ${rr + 1}</h2><div class="listen">` +
-    r.vortraege.filter((v) => v.angeboten[rr] && (v.einmal || v.teilnehmer[rr].length)).map((v) =>
+    r.vortraege.filter((v) => v.angeboten[rr] && (rr === 0 || v.teilnehmer[rr].length)).map((v) =>
       `<div class="liste"><b>${esc(v.titel)}</b> <span class="muted">(${v.teilnehmer[rr].length}/${v.max})</span>
        <div class="muted small">${esc([v.referent, v.raum].filter(Boolean).join(' · '))}</div>
        <ol>${v.teilnehmer[rr].map((n) => `<li>${esc(n)}${wunschIn(n, rr, v.titel)}</li>`).join('')}</ol></div>`).join('') + `</div></div>`).join('');
@@ -137,17 +141,36 @@ function boPdfHtml() {
   </body></html>`;
 }
 
+// ---------- Wahlzettel für die Schüler/innen ----------
+function boWahlzettelHtml() {
+  const liste = bo.angebote.filter((a) => String(a.titel || '').trim());
+  const zeilen = liste.map((a, i) => `<tr><td class="nr">${i + 1}</td><td><b>${esc(a.titel)}</b>${a.referent ? `<div class="ref">${esc(a.referent)}</div>` : ''}</td><td class="box"></td></tr>`).join('');
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${PDF_CSS}
+    .kopf{display:flex;gap:24px;margin:14px 0 10px} .kopf div{flex:1;border-bottom:1px solid #1d2433;padding-top:18px;font-size:9pt;color:#6b7587}
+    .info{background:#eef3fb;border-left:4px solid #1f4e8c;padding:8px 12px;margin:10px 0 14px;font-size:10.5pt}
+    td{padding:7px 8px;vertical-align:middle} td.nr{width:28px;color:#6b7587} .ref{font-size:9pt;color:#6b7587}
+    td.box{width:70px} td.box::after{content:'';display:block;width:34px;height:24px;border:1.5px solid #1d2433;border-radius:4px;margin:auto}
+    tr{page-break-inside:avoid}
+  </style></head><body>
+    <h1>Wahlzettel BO-Tag</h1>
+    <div class="kopf"><div>Name</div><div style="flex:.4">Klasse</div></div>
+    <div class="info">Wähle <b>drei verschiedene</b> Vorträge. Trage in die Kästchen <b>1</b> (am liebsten), <b>2</b> und <b>3</b> ein.
+      Du besuchst drei Vorträge, einen in jeder Runde. Wir versuchen, dass du möglichst alle drei Wünsche bekommst.</div>
+    <table><tr><th></th><th>Vortrag</th><th style="text-align:center">Wunsch</th></tr>${zeilen}</table>
+  </body></html>`;
+}
+
 const boBaseName = () => 'BO-Tag ' + (bo.file.replace(/\.[^.]+$/, '') || new Date().toISOString().slice(0, 10));
 
 // ---------- Ereignisse ----------
 $('boOpen').onclick = async () => {
-  try { const f = await window.api.call('csv-open'); if (f) window.boLoadCsv(f.name, f.bytes); }
+  try { const f = await dateiOeffnen(); if (f) window.boLoadCsv(f); }
   catch (e) { toast('Fehler: ' + e.message); }
 };
 $('boImport').onclick = async () => {
   try {
-    const f = await window.api.call('csv-open'); if (!f) return;
-    let rows = WpuCsv.parseTable(f.bytes);
+    const f = await dateiOeffnen(); if (!f) return;
+    let rows = WpuCsv.parseTable(f.data);
     if (rows.length && /titel|vortrag|angebot|referent/i.test(rows[0].join(' '))) rows = rows.slice(1);
     const da = new Set(bo.angebote.map((a) => String(a.titel).trim().toLowerCase()));
     let n = 0;
@@ -156,12 +179,14 @@ $('boImport').onclick = async () => {
       da.add(titel.toLowerCase()); n++;
       bo.angebote.push({ titel, referent, raum, max: max && !isNaN(parseInt(max, 10)) ? parseInt(max, 10) : '' });
     });
-    boSave(); boRenderAngebote(); boCompute(true);
+    boSave(); dropZiele.bo = window.boLoadCsv;
+boRenderAngebote(); boCompute(true);
     toast(`${n} Angebote übernommen (Spalten: Titel; Referent/in; Raum; Max).`);
   } catch (e) { toast('Fehler: ' + e.message); }
 };
 $('boAdd').onclick = () => {
-  bo.angebote.push({ titel: '', referent: '', raum: '', max: '' }); boSave(); boRenderAngebote();
+  bo.angebote.push({ titel: '', referent: '', raum: '', max: '' }); boSave(); dropZiele.bo = window.boLoadCsv;
+boRenderAngebote();
   const inp = document.querySelector(`#boAngebote input[data-i="${bo.angebote.length - 1}"]`); if (inp) inp.focus();
 };
 $('boAngebote').addEventListener('input', (e) => {
@@ -170,7 +195,8 @@ $('boAngebote').addEventListener('input', (e) => {
 });
 $('boAngebote').addEventListener('click', (e) => {
   const i = e.target.dataset && e.target.dataset.del; if (i == null) return;
-  bo.angebote.splice(+i, 1); boSave(); boRenderAngebote(); boCompute(true);
+  bo.angebote.splice(+i, 1); boSave(); dropZiele.bo = window.boLoadCsv;
+boRenderAngebote(); boCompute(true);
 });
 $('boDefMax').addEventListener('input', () => {
   localStorage.setItem('bo-defmax', $('boDefMax').value);
@@ -187,5 +213,10 @@ $('boXlsx').onclick = async () => {
   catch (e) { toast('Fehler: ' + e.message); }
 };
 $('boPdf').onclick = () => exportPdf(boPdfHtml(), boBaseName());
+$('boZettel').onclick = () => {
+  if (!bo.angebote.some((a) => String(a.titel || '').trim())) { toast('Bitte zuerst Angebote eintragen.'); return; }
+  exportPdf(boWahlzettelHtml(), 'Wahlzettel BO-Tag');
+};
 
+dropZiele.bo = window.boLoadCsv;
 boRenderAngebote();

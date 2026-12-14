@@ -60,7 +60,9 @@
   // fixed = manuelle Zuordnung: wird nicht optimiert, belegt aber Plätze ('' = bewusst ohne Platz).
   function assign(students, settings) {
     const defMin = Number(settings.min) || 0, defMax = Number(settings.max) || 0;
+    // settings.kursliste: Kurse, die immer angezeigt werden (z. B. Latein/Französisch), auch ohne Wahl
     const courseNames = collectCourses(students);
+    for (const k of settings.kursliste || []) if (!courseNames.some((c) => key(c) === key(k))) courseNames.push(norm(k));
     const ci = new Map(courseNames.map((c, i) => [key(c), i]));
     const courses = courseNames.map((name) => {
       const o = (settings.courses && settings.courses[name]) || {};

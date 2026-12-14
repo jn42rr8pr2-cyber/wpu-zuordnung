@@ -1,11 +1,11 @@
 // Version und Datum werden beim Installer-Bau automatisch gesetzt (package.json bzw. letzte Änderung).
-window.SIGNATUR_VERSION = '0.4.0';
+window.SIGNATUR_VERSION = '0.7.0';
 window.SIGNATUR_DATUM = '2026-12-14';
 // Signatur steht am Ende des scrollbaren Inhalts und ist nur ganz unten zu sehen.
 (function () {
   const d = window.SIGNATUR_DATUM.split('-').reverse().join('.');
   const text = 'Felix Bartels · erstellt mit Claude Opus 5.5 · Version ' + window.SIGNATUR_VERSION + ' · Stand ' + d;
-  document.querySelectorAll('#result').forEach((box) => {
+  document.querySelectorAll('.mit-signatur').forEach((box) => {
     const el = document.createElement('div');
     el.className = 'signatur';
     el.textContent = text;
