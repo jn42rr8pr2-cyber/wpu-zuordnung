@@ -6,9 +6,11 @@
 <title>WPU-Zuordnung</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-mode="wpu">
 <header>
   <h1>WPU-Zuordnung</h1>
+  <nav class="modes"><button data-mode="wpu" class="active">WPU-Kurse</button><button data-mode="bo">BO-Tag</button></nav>
+  <span class="mode-wpu bar">
   <button id="btnOpen" class="primary">CSV öffnen …</button>
   <span id="fileName" class="muted"></span>
   <div class="spacer"></div>
@@ -16,9 +18,18 @@
   <label>Höchstgröße <input id="defMax" type="number" min="1" value="30"></label>
   <button id="btnXlsx" disabled>Excel exportieren</button>
   <button id="btnPdf" disabled>PDF exportieren</button>
+  </span>
+  <span class="mode-bo bar">
+  <button id="boOpen" class="primary">Schüler-CSV öffnen …</button>
+  <span id="boFile" class="muted"></span>
+  <div class="spacer"></div>
+  <label>Standard-Max je Runde <input id="boDefMax" type="number" min="1" value="20"></label>
+  <button id="boXlsx" disabled>Excel exportieren</button>
+  <button id="boPdf" disabled>PDF exportieren</button>
+  </span>
 </header>
 
-<main id="empty" class="drop">
+<main id="empty" class="drop mode-wpu">
   <div>
     <h2>CSV-Datei hierher ziehen oder „CSV öffnen“ klicken</h2>
     <p>Spalten: <code>Schülername; Erstwunsch; Zweitwunsch; Drittwunsch</code> (Drittwunsch optional) – Kopfzeile optional, Trennzeichen <code>;</code> oder <code>,</code>.</p>
@@ -26,12 +37,12 @@
   </div>
 </main>
 
-<main id="result" hidden>
+<main id="result" class="mode-wpu" hidden>
   <section id="stats" class="stats"></section>
   <div class="cols">
     <section class="card">
       <h2>Kurse</h2>
-      <p class="muted small">Leere Felder = Standardwert oben.</p>
+      <p class="muted small">Min/Max lassen sich hier je Kurs ändern. Leere Felder = Standardwert oben.</p>
       <table id="kurse"></table>
     </section>
     <section class="card grow">
@@ -49,11 +60,49 @@
     </section>
   </div>
 </main>
+<main id="bo" class="mode-bo">
+  <section id="boStats" class="stats"></section>
+  <div class="cols">
+    <section class="card bo-angebote">
+      <h2>Angebote der Referent/innen</h2>
+      <p class="muted small">Max = Plätze je Runde. Leeres Max = Standardwert oben. Vorträge, die nicht öfter gewählt werden als ein Durchgang Plätze hat, laufen nur in Runde 1.</p>
+      <table id="boAngebote"></table>
+      <div class="row">
+        <button id="boAdd">+ Angebot</button>
+        <button id="boImport">Angebote aus CSV …</button>
+      </div>
+    </section>
+    <section class="card grow">
+      <div id="boLeer" class="drop">
+        <div>
+          <h2>Schüler-CSV hierher ziehen oder „Schüler-CSV öffnen“ klicken</h2>
+          <p>Spalten: <code>Schülername; Wunsch 1; Wunsch 2; Wunsch 3</code> – die Wünsche müssen wie die Angebotstitel heißen (Groß-/Kleinschreibung egal).</p>
+          <p class="muted">Jede/r besucht 3 verschiedene Vorträge, einen je Runde. Ziel: alle mindestens 2 Wünsche, möglichst viele alle 3.</p>
+        </div>
+      </div>
+      <div id="boErgebnis" hidden>
+        <nav class="tabs bo-tabs">
+          <button data-botab="probleme" class="active">Probleme</button>
+          <button data-botab="runden">Vorträge je Runde</button>
+          <button data-botab="plan">Schüler/innen</button>
+        </nav>
+        <div id="botab-probleme" class="botab"></div>
+        <div id="botab-runden" class="botab" hidden></div>
+        <div id="botab-plan" class="botab" hidden>
+          <input id="boSearch" type="search" placeholder="Suchen …">
+          <table id="boPlan"></table>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
 <div id="toast" hidden></div>
 
 <script src="../src/csv.js"></script>
 <script src="../src/assign.js"></script>
+<script src="../src/bo.js"></script>
 <script src="app.js"></script>
+<script src="bo.js"></script>
 <script src="signatur.js"></script>
 </body>
 </html>

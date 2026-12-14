@@ -55,6 +55,12 @@
     return { students, warnings, sep };
   }
 
-  const api = { parseStudents, decode };
+  // Beliebige Tabelle (für Angebote): Liefert Zeilen ohne Leerzeilen
+  function parseTable(input) {
+    const text = typeof input === 'string' ? input.replace(/^\uFEFF/, '') : decode(input);
+    return parseRows(text, detectSep(text)).filter((r) => r.some((c) => c));
+  }
+
+  const api = { parseStudents, parseTable, decode };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WpuCsv = api;
 })(typeof window !== 'undefined' ? window : globalThis);

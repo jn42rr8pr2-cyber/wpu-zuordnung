@@ -10,6 +10,14 @@ Desktop-Programm (Windows und Mac), das Schülerinnen und Schüler nach Erst- un
 5. **Losgruppen** (Reiter Konflikte): Auswahl einer Kombination gleicher Wünsche, bei der nicht alle den Erstwunsch bekommen. Zeigt alle betroffenen SuS, als PDF-Losliste druckbar. Das Losergebnis wird über die Kurs-Auswahl eingetragen.
 6. **Excel** (Blätter: Zuordnung, Kurse, Kurslisten, Konflikte, Losgruppen) oder **PDF** (Übersicht, Konflikte, je Kurs eine Seite, Gesamtliste) exportieren.
 
+## BO-Tag (Reiter oben)
+Vorträge von Referent/innen in **3 Runden** verteilen.
+1. **Angebote** eintragen (Titel, Referent/in, Raum, Max je Runde) oder per CSV laden (`Titel; Referent/in; Raum; Max`). Die Angebote bleiben gespeichert.
+2. **Schüler-CSV** öffnen: `Schülername; Wunsch 1; Wunsch 2; Wunsch 3`. Gewählte, noch nicht eingetragene Angebote werden ergänzt.
+3. Jede/r besucht 3 verschiedene Vorträge, einen je Runde. Ziele: alle haben 3 Vorträge > möglichst alle mindestens 1, dann 2, dann 3 Wünsche > Rangfolge der Wünsche.
+4. Vorträge, die höchstens so oft gewählt wurden, wie ein Durchgang Plätze hat, laufen **nur in Runde 1**. Ausnahmen (werden angezeigt): sonst zu wenig Plätze in Runde 2/3, Überschneidung zweier Einmal-Vorträge bei einer Person, oder sonst bekämen nicht alle 3 Vorträge.
+5. Export: Excel (Schülerplan, Vorträge, Teilnehmerlisten, Probleme) und PDF (Übersicht, Plan je Schüler/in, eine Seite je Vortrag und Runde).
+
 ## Wie verteilt wird
 Optimale Lösung per Min-Cost-Flow, Ziele in dieser Rangfolge:
 1. Jede/r bekommt einen der Wünsche.

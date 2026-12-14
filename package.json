@@ -1,6 +1,6 @@
 {
   "name": "wpu-zuordnung",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Schülerinnen und Schüler nach Erst- und Zweitwunsch auf WPU-Kurse verteilen",
   "main": "main.js",
   "scripts": {

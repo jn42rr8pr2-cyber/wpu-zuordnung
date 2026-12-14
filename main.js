@@ -123,6 +123,54 @@ handle('export-xlsx', async (res, baseName) => {
   return file;
 });
 
+// ---------- Excel BO-Tag ----------
+handle('export-bo-xlsx', async (res, baseName) => {
+  const file = await saveDialog('Als Excel speichern', `${baseName}.xlsx`, 'xlsx', 'Excel');
+  if (!file) return null;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'WPU-Zuordnung';
+  const bold = (ws) => { ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; };
+  const mark = (z, r) => (z.runden[r] ? (z.wunschInRunde[r] ? '' : ' (kein Wunsch)') : '');
+
+  const ws1 = wb.addWorksheet('Schülerplan');
+  ws1.columns = [{ header: 'Name', width: 30 }, { header: 'Runde 1', width: 28 }, { header: 'Runde 2', width: 28 },
+    { header: 'Runde 3', width: 28 }, { header: 'Wünsche erfüllt', width: 15 },
+    { header: 'Wunsch 1', width: 24 }, { header: 'Wunsch 2', width: 24 }, { header: 'Wunsch 3', width: 24 }];
+  [...res.schueler].sort((a, b) => a.name.localeCompare(b.name, 'de')).forEach((z) => {
+    const row = ws1.addRow([z.name, ...[0, 1, 2].map((r) => (z.runden[r] || '–') + mark(z, r)), `${z.treffer}/3`, ...z.wuensche]);
+    if (z.treffer < 2) row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE2E2' } };
+  });
+  bold(ws1); ws1.autoFilter = 'A1:H1';
+
+  const ws2 = wb.addWorksheet('Vorträge');
+  ws2.columns = [{ header: 'Vortrag', width: 30 }, { header: 'Referent/in', width: 24 }, { header: 'Raum', width: 10 },
+    { header: 'Max je Runde', width: 13 }, { header: 'Wahlen', width: 9 }, { header: 'Runden', width: 10 },
+    { header: 'Runde 1', width: 9 }, { header: 'Runde 2', width: 9 }, { header: 'Runde 3', width: 9 }];
+  res.vortraege.forEach((v) => ws2.addRow([v.titel, v.referent, v.raum, v.max, v.nachfrage, v.einmal ? 'nur 1' : '1–3',
+    ...v.teilnehmer.map((l, i) => (v.angeboten[i] ? l.length : '–'))]));
+  bold(ws2);
+
+  const ws3 = wb.addWorksheet('Teilnehmerlisten');
+  ws3.columns = [{ header: 'Vortrag / Runde', width: 40 }, { header: 'Name', width: 30 }];
+  res.vortraege.forEach((v) => [0, 1, 2].forEach((r) => {
+    if (!v.angeboten[r] || !v.teilnehmer[r].length) return;
+    const head = ws3.addRow([`${v.titel} – Runde ${r + 1} (${v.teilnehmer[r].length}/${v.max})${v.raum ? ' · ' + v.raum : ''}`]);
+    head.font = { bold: true }; head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF3FB' } };
+    v.teilnehmer[r].forEach((n) => ws3.addRow(['', n]));
+  }));
+  bold(ws3);
+
+  const ws4 = wb.addWorksheet('Probleme');
+  ws4.columns = [{ header: 'Art', width: 14 }, { header: 'Details', width: 90 }];
+  res.konflikte.probleme.forEach((x) => ws4.addRow(['Problem', x]));
+  res.schueler.filter((z) => z.treffer < 2).forEach((z) => ws4.addRow(['< 2 Wünsche', `${z.name}: ${z.runden.join(' / ')}`]));
+  res.konflikte.hinweise.forEach((x) => ws4.addRow(['Hinweis', x]));
+  bold(ws4);
+
+  await wb.xlsx.writeFile(file);
+  return file;
+});
+
 // ---------- PDF ----------
 handle('export-pdf', async (html, baseName) => {
   const file = await saveDialog('Als PDF speichern', `${baseName}.pdf`, 'pdf', 'PDF');

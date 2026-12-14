@@ -200,6 +200,6 @@
       .sort((a, b) => b.ohne - a.ohne || (b.schueler.length - b.erst) - (a.schueler.length - a.erst));
   }
 
-  const api = { assign, collectCourses, losgruppen };
+  const api = { assign, collectCourses, losgruppen, MinCostFlow };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WpuAssign = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -190,15 +190,23 @@ $('kurse').addEventListener('change', (e) => {
   if (el.value === '') delete o[el.dataset.f]; else o[el.dataset.f] = Math.max(0, parseInt(el.value, 10) || 0);
   compute();
 });
-document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => {
-  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.tab').forEach((t) => (t.hidden = t.id !== 'tab-' + b.dataset.tab));
+document.querySelectorAll('#result .tabs button').forEach((b) => (b.onclick = () => {
+  document.querySelectorAll('#result .tabs button').forEach((x) => x.classList.toggle('active', x === b));
+  document.querySelectorAll('#result .tab').forEach((t) => (t.hidden = t.id !== 'tab-' + b.dataset.tab));
 }));
 $('search').addEventListener('input', renderAlle);
 $('btnXlsx').onclick = async () => {
   try { const f = await window.api.call('export-xlsx', state.result, baseName()); if (f) toast('Gespeichert: ' + f); }
   catch (e) { toast('Fehler: ' + e.message); }
 };
+// Modus WPU / BO-Tag
+document.querySelectorAll('.modes button').forEach((b) => (b.onclick = () => {
+  document.body.dataset.mode = b.dataset.mode;
+  document.querySelectorAll('.modes button').forEach((x) => x.classList.toggle('active', x === b));
+  localStorage.setItem('wpu-mode', b.dataset.mode);
+}));
+{ const m = localStorage.getItem('wpu-mode'); const b = m && document.querySelector(`.modes button[data-mode="${m}"]`); if (b) b.click(); }
+
 async function exportPdf(html, name) {
   try { const f = await window.api.call('export-pdf', html, name); if (f) toast('Gespeichert: ' + f); }
   catch (e) { toast('Fehler: ' + e.message); }
@@ -222,6 +230,7 @@ document.addEventListener('dragover', (e) => { e.preventDefault(); $('empty').cl
 document.addEventListener('dragleave', () => $('empty').classList.remove('over'));
 document.addEventListener('drop', async (e) => {
   e.preventDefault(); $('empty').classList.remove('over');
+  if (document.body.dataset.mode === 'bo') { const f = e.dataTransfer.files[0]; if (f) window.boLoadCsv(f.name, new Uint8Array(await f.arrayBuffer())); return; }
   const f = e.dataTransfer.files[0]; if (!f) return;
   loadCsv(f.name, new Uint8Array(await f.arrayBuffer()));
 });
