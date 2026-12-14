@@ -63,26 +63,29 @@ handle('export-xlsx', async (res, baseName) => {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'WPU-Zuordnung';
   const bold = (ws) => { ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; };
-  const wunschText = (w) => ['ohne Platz', 'Erstwunsch', 'Zweitwunsch', 'anderer Kurs'][w] || '';
+  const wunschText = (w) => ['ohne Platz', 'Erstwunsch', 'Zweitwunsch', 'Drittwunsch', 'anderer Kurs'][w] || '';
 
   const ws1 = wb.addWorksheet('Zuordnung');
   ws1.columns = [
     { header: 'Name', key: 'name', width: 30 }, { header: 'Kurs', key: 'kurs', width: 24 },
     { header: 'Bekommen', key: 'w', width: 14 }, { header: 'Erstwunsch', key: 'erstwunsch', width: 24 },
-    { header: 'Zweitwunsch', key: 'zweitwunsch', width: 24 }, { header: 'Manuell', key: 'man', width: 10 }
+    { header: 'Zweitwunsch', key: 'zweitwunsch', width: 24 },
+    ...(res.stats.mitDritt ? [{ header: 'Drittwunsch', key: 'drittwunsch', width: 24 }] : []),
+    { header: 'Manuell', key: 'man', width: 10 }
   ];
   [...res.zuordnung].sort((a, b) => a.name.localeCompare(b.name, 'de'))
     .forEach((z) => {
       const row = ws1.addRow({ ...z, w: wunschText(z.wunsch), man: z.manuell ? 'ja' : '' });
       if (!z.wunsch) row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE2E2' } };
     });
-  bold(ws1); ws1.autoFilter = 'A1:F1';
+  bold(ws1); ws1.autoFilter = { from: 'A1', to: { row: 1, column: ws1.columns.length } };
 
   const ws2 = wb.addWorksheet('Kurse');
   ws2.columns = [
     { header: 'Kurs', key: 'name', width: 24 }, { header: 'Teilnehmende', key: 'anzahl', width: 14 },
     { header: 'Min', key: 'min', width: 8 }, { header: 'Max', key: 'max', width: 8 },
     { header: 'Erstwahlen', key: 'erst', width: 12 }, { header: 'Zweitwahlen', key: 'zweit', width: 12 },
+    ...(res.stats.mitDritt ? [{ header: 'Drittwahlen', key: 'dritt', width: 12 }] : []),
     { header: 'Status', key: 'status', width: 20 }
   ];
   res.kurse.forEach((k) => ws2.addRow(k)); bold(ws2);
@@ -96,7 +99,7 @@ handle('export-xlsx', async (res, baseName) => {
   const ws4 = wb.addWorksheet('Konflikte');
   ws4.columns = [{ header: 'Art', width: 24 }, { header: 'Betrifft', width: 30 }, { header: 'Details', width: 70 }];
   const k = res.konflikte;
-  k.ohnePlatz.forEach((z) => ws4.addRow(['Ohne Platz', z.name, `${z.grund} (Wünsche: ${z.erstwunsch || '–'} / ${z.zweitwunsch || '–'})`]));
+  k.ohnePlatz.forEach((z) => ws4.addRow(['Ohne Platz', z.name, `${z.grund} (Wünsche: ${[z.erstwunsch, z.zweitwunsch, res.stats.mitDritt ? z.drittwunsch : null].filter((x) => x !== null).map((x) => x || '–').join(' / ')})`]));
   k.unterMin.forEach((u) => ws4.addRow(['Kurs unter Mindestgröße', u.kurs, `${u.anzahl} von mindestens ${u.min}; ${u.grund}`]));
   (k.ueberMax || []).forEach((u) => ws4.addRow(['Kurs über Höchstgröße', u.kurs, `${u.anzahl} statt höchstens ${u.max}; ${u.grund}`]));
   k.hinweise.forEach((h) => ws4.addRow(['Hinweis', '', h]));
@@ -105,10 +108,10 @@ handle('export-xlsx', async (res, baseName) => {
 
   if (res.losgruppen && res.losgruppen.length) {
     const ws5 = wb.addWorksheet('Losgruppen');
-    ws5.columns = [{ header: 'Erstwunsch → Zweitwunsch', width: 34 }, { header: 'Name', width: 30 },
+    ws5.columns = [{ header: res.stats.mitDritt ? 'Erst- → Zweit- → Drittwunsch' : 'Erstwunsch → Zweitwunsch', width: 40 }, { header: 'Name', width: 30 },
       { header: 'Aktuell', width: 24 }, { header: 'Bekommen', width: 14 }];
     res.losgruppen.forEach((g) => {
-      const head = ws5.addRow([`${g.erstwunsch} → ${g.zweitwunsch || '–'} (${g.schueler.length} SuS, ${g.erst}× Erstwunsch)`]);
+      const head = ws5.addRow([`${[g.erstwunsch, g.zweitwunsch, res.stats.mitDritt ? g.drittwunsch : null].filter((x) => x !== null).map((x) => x || '–').join(' → ')} (${g.schueler.length} SuS, ${g.erst}× Erstwunsch)`]);
       head.font = { bold: true }; head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF3FB' } };
       [...g.schueler].sort((a, b) => a.name.localeCompare(b.name, 'de'))
         .forEach((z) => ws5.addRow(['', z.name, z.kurs || 'ohne Platz', wunschText(z.wunsch)]));

@@ -1,4 +1,4 @@
-// CSV einlesen: "Schülername; Erstwunsch; Zweitwunsch"
+// CSV einlesen: "Schülername; Erstwunsch; Zweitwunsch[; Drittwunsch]"
 // Trennzeichen ; , oder Tab (automatisch), Kopfzeile optional, Anführungszeichen erlaubt.
 (function (root) {
   function decode(bytes) {
@@ -36,7 +36,7 @@
 
   const isHeader = (r) => /name|sch(ü|ue)ler|wunsch/i.test(r.join(' '));
 
-  // Liefert { students: [{zeile, name, w1, w2}], warnings: [...] }
+  // Liefert { students: [{zeile, name, w1, w2, w3}], warnings: [...] }
   function parseStudents(input) {
     const text = typeof input === 'string' ? input.replace(/^﻿/, '') : decode(input);
     const sep = detectSep(text);
@@ -48,9 +48,9 @@
     rows.forEach((r, i) => {
       const zeile = i + offset;
       if (!r.some((c) => c)) return;
-      const [name = '', w1 = '', w2 = ''] = r;
+      const [name = '', w1 = '', w2 = '', w3 = ''] = r;
       if (!name) { warnings.push({ zeile, text: `Zeile ${zeile}: kein Name – übersprungen.` }); return; }
-      students.push({ zeile, name, w1, w2 });
+      students.push({ zeile, name, w1, w2, w3 });
     });
     return { students, warnings, sep };
   }
