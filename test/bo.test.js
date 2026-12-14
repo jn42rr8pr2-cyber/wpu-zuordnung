@@ -11,7 +11,7 @@ function pruefe(r, offers) {
   for (const v of r.vortraege) {
     v.teilnehmer.forEach((l, i) => {
       assert.ok(l.length <= max.get(v.titel), `${v.titel} R${i + 1} über Max`);
-      if (i >= v.rundenAnzahl) assert.equal(l.length, 0, `${v.titel} läuft nicht in Runde ${i + 1}`);
+      if (!v.angeboten[i]) assert.equal(l.length, 0, `${v.titel} läuft nicht in Runde ${i + 1}`);
     });
   }
 }
@@ -25,14 +25,14 @@ test('Einfacher Fall: alle bekommen alle 3 Wünsche', () => {
   assert.equal(r.konflikte.probleme.length, 0);
 });
 
-test('Wenig gewählter Vortrag läuft nur in Runde 1', () => {
+test('Wenig gewählter Vortrag läuft nur in einer Runde', () => {
   const offers = [{ titel: 'Polizei', max: 20 }, { titel: 'Bank', max: 20 }, { titel: 'Klinik', max: 20 }, { titel: 'Handwerk', max: 20 }];
   const s = Array.from({ length: 30 }, (_, i) => ({ name: 'S' + i, w1: 'Polizei', w2: 'Bank', w3: i < 5 ? 'Handwerk' : 'Klinik' }));
   const r = boAssign(s, offers);
   pruefe(r, offers);
   const h = r.vortraege.find((v) => v.titel === 'Handwerk');
-  assert.ok(h.einmal);
-  assert.equal(h.teilnehmer[0].length >= 5, true);
+  assert.equal(h.rundenAnzahl, 1);
+  assert.equal(h.teilnehmer.reduce((a, l) => a + l.length, 0) >= 5, true);
   assert.equal(r.stats.treffer[3], 30);
 });
 
@@ -73,7 +73,18 @@ test('Mittlere Nachfrage: Vortrag läuft nur in Runde 1 und 2', () => {
   pruefe(r, offers);
   const d = r.vortraege.find((v) => v.titel === 'D');
   assert.equal(d.rundenAnzahl, 2);
-  assert.deepStrictEqual(d.angeboten, [true, true, false]);
-  assert.equal(d.teilnehmer[0].length + d.teilnehmer[1].length, 15);
+  assert.equal(d.teilnehmer.reduce((a, l) => a + l.length, 0), 15);
   assert.equal(r.konflikte.probleme.length, 0);
+});
+
+test('Kurze Vorträge dürfen auch in Runde 2 oder 3 liegen (gemeinsam Gewählte nicht zusammen)', () => {
+  const offers = [{ titel: 'A', max: 30 }, { titel: 'B', max: 30 }, { titel: 'C', max: 30 }, { titel: 'X', max: 10 }, { titel: 'Y', max: 10 }];
+  // 8 Personen wählen X und Y: beide laufen nur einmal, also in verschiedenen Runden
+  const s = Array.from({ length: 30 }, (_, i) => (i < 8 ? { name: 'S' + i, w1: 'X', w2: 'Y', w3: 'A' } : { name: 'S' + i, w1: 'A', w2: 'B', w3: 'C' }));
+  const r = boAssign(s, offers);
+  pruefe(r, offers);
+  const x = r.vortraege.find((v) => v.titel === 'X'), y = r.vortraege.find((v) => v.titel === 'Y');
+  assert.equal(x.rundenAnzahl, 1); assert.equal(y.rundenAnzahl, 1);
+  assert.notDeepStrictEqual(x.runden, y.runden);
+  assert.equal(r.stats.treffer[3], 30);
 });

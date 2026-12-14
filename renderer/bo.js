@@ -26,9 +26,8 @@ function boInfoSpalten() {
     const nf = $('bo-nf-' + i), rd = $('bo-rd-' + i);
     if (!nf) return;
     nf.textContent = v ? v.nachfrage : '';
-    rd.innerHTML = !v ? '' : v.rundenAnzahl === 1 ? `<span class="badge r1" title="${esc(v.erweitertGrund || 'Wenig gewählt: nur Runde 1')}">nur 1</span>`
-      : v.rundenAnzahl === 2 ? `<span class="badge r1" title="${esc(v.erweitertGrund || 'Mittel gewählt: Runde 1 und 2')}">1–2</span>`
-      : `<span class="badge r3" title="${esc(v.erweitertGrund || 'häufig gewählt')}">1–3</span>`;
+    const kurz = v && v.rundenAnzahl < 3;
+    rd.innerHTML = !v ? '' : `<span class="badge ${kurz ? 'r1' : 'r3'}" title="${esc(v.erweitertGrund || (kurz ? 'Wenig gewählt: ' + WpuBo.rundenText(v.runden) : 'häufig gewählt'))}">${esc(v.runden.join('+'))}</span>`;
   });
 }
 
@@ -85,11 +84,9 @@ function boRender() {
   if (k.probleme.length) h += `<h2>Probleme (${k.probleme.length})</h2>` + k.probleme.map((x) => `<div class="konflikt">${esc(x)}</div>`).join('');
   if (wenig.length) h += `<h2>Weniger als 2 Wünsche erfüllt (${wenig.length})</h2>` + wenig.map((z) =>
     `<div class="konflikt"><b>${esc(z.name)}</b> – Wünsche: ${esc(z.wuensche.map((w) => w || '–').join(' / '))}; bekommt: ${esc(z.runden.map((x) => x || '–').join(' / '))}</div>`).join('');
-  for (const [n, txt] of [[1, 'Nur in Runde 1'], [2, 'Nur in Runde 1 und 2']]) {
-    const l = r.vortraege.filter((v) => v.rundenAnzahl === n);
-    if (l.length) h += `<h2>${txt} (${l.length})</h2>` +
-      `<div class="konflikt hinweis">${l.map((v) => `${esc(v.titel)} (${v.nachfrage} Wahlen, max. ${v.max} je Runde)`).join(' · ')}</div>`;
-  }
+  const kurz = r.vortraege.filter((v) => v.rundenAnzahl < 3);
+  if (kurz.length) h += `<h2>Nicht in allen Runden (${kurz.length})</h2><p class="muted small">Wenig gewählte Vorträge laufen nur in einer oder zwei Runden. Welche, wählt das Programm.</p>` +
+    kurz.map((v) => `<div class="konflikt hinweis"><b>${esc(v.titel)}</b>: ${esc(WpuBo.rundenText(v.runden))} (${v.nachfrage} Wahlen, max. ${v.max} je Runde)</div>`).join('');
   const erweitert = r.vortraege.filter((v) => v.erweitertGrund);
   if (erweitert.length) h += `<h2>Mehr Runden als nötig (${erweitert.length})</h2>` +
     erweitert.map((v) => `<div class="konflikt hinweis"><b>${esc(v.titel)}</b> läuft in ${v.rundenAnzahl} Runden: ${esc(v.erweitertGrund)}</div>`).join('');
@@ -101,7 +98,7 @@ function boRender() {
     return z && !z.wunschInRunde[r0] ? ' <span class="nw">(kein Wunsch)</span>' : '';
   };
   $('botab-runden').innerHTML = [0, 1, 2].map((rr) => `<div class="runde"><h2>Runde ${rr + 1}</h2><div class="listen">` +
-    r.vortraege.filter((v) => v.angeboten[rr] && (rr === 0 || v.teilnehmer[rr].length)).map((v) =>
+    r.vortraege.filter((v) => v.angeboten[rr] && v.teilnehmer[rr].length).map((v) =>
       `<div class="liste"><b>${esc(v.titel)}</b> <span class="muted">(${v.teilnehmer[rr].length}/${v.max})</span>
        <div class="muted small">${esc([v.referent, v.raum].filter(Boolean).join(' · '))}</div>
        <ol>${v.teilnehmer[rr].map((n) => `<li>${esc(n)}${wunschIn(n, rr, v.titel)}</li>`).join('')}</ol></div>`).join('') + `</div></div>`).join('');
