@@ -1,4 +1,4 @@
-// WPU-Zuordnung – Oberfläche
+// Schüler_innen Zuordnung – Oberfläche (Reiter WPU)
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -230,6 +230,7 @@ document.addEventListener('dragover', (e) => { e.preventDefault(); $('empty').cl
 document.addEventListener('dragleave', () => $('empty').classList.remove('over'));
 document.addEventListener('drop', async (e) => {
   e.preventDefault(); $('empty').classList.remove('over');
+  if (document.body.dataset.mode !== 'wpu' && document.body.dataset.mode !== 'bo') return;
   if (document.body.dataset.mode === 'bo') { const f = e.dataTransfer.files[0]; if (f) window.boLoadCsv(f.name, new Uint8Array(await f.arrayBuffer())); return; }
   const f = e.dataTransfer.files[0]; if (!f) return;
   loadCsv(f.name, new Uint8Array(await f.arrayBuffer()));

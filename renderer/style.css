@@ -55,7 +55,10 @@ table.los { margin-bottom: 16px; }
 td:first-child { white-space: nowrap; } .losbar select { min-width: 0; }
 /* Modus WPU / BO-Tag */
 .bar { display: contents; }
-body[data-mode="wpu"] .mode-bo, body[data-mode="bo"] .mode-wpu { display: none !important; }
+/* Pro Reiter wird nur das Element mit der Klasse mode-<name> angezeigt. */
+body:not([data-mode="wpu"]) .mode-wpu, body:not([data-mode="luetjenburg"]) .mode-luetjenburg,
+body:not([data-mode="bo"]) .mode-bo, body:not([data-mode="vorlese"]) .mode-vorlese { display: none !important; }
+.placeholder { display: flex; align-items: center; justify-content: center; text-align: center; }
 .modes { display: flex; gap: 2px; background: #eef2f8; border-radius: 8px; padding: 2px; }
 .modes button { border: none; background: none; padding: 4px 12px; border-radius: 6px; }
 .modes button.active { background: #1f4e8c; color: #fff; }

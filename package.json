@@ -1,7 +1,7 @@
 {
   "name": "wpu-zuordnung",
-  "version": "0.4.0",
-  "description": "Schülerinnen und Schüler nach Erst- und Zweitwunsch auf WPU-Kurse verteilen",
+  "version": "0.5.0",
+  "description": "Schüler_innen Zuordnung: WPU-Kurse, Lütjenburg-Tag, BO-Tag, Vorlese-Tag",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -12,10 +12,11 @@
   "author": "Felix Bartels",
   "license": "UNLICENSED",
   "private": true,
-  "productName": "WPU-Zuordnung",
+  "productName": "Schüler_innen Zuordnung",
   "build": {
     "appId": "de.felix.wpuzuordnung",
-    "productName": "WPU-Zuordnung",
+    "productName": "Schüler_innen Zuordnung",
+    "artifactName": "Schueler-innen-Zuordnung-${version}-${os}-${arch}.${ext}",
     "files": [
       "main.js",
       "preload.js",

@@ -3,13 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
-<title>WPU-Zuordnung</title>
+<title>Schüler_innen Zuordnung</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-mode="wpu">
 <header>
-  <h1>WPU-Zuordnung</h1>
-  <nav class="modes"><button data-mode="wpu" class="active">WPU-Kurse</button><button data-mode="bo">BO-Tag</button></nav>
+  <h1>Schüler_innen Zuordnung</h1>
+  <nav class="modes">
+    <button data-mode="wpu" class="active">WPU</button>
+    <button data-mode="luetjenburg">Lütjenburg-Tag</button>
+    <button data-mode="bo">BO-Tag</button>
+    <button data-mode="vorlese">Vorlese-Tag</button>
+  </nav>
   <span class="mode-wpu bar">
   <button id="btnOpen" class="primary">CSV öffnen …</button>
   <span id="fileName" class="muted"></span>
@@ -96,6 +101,14 @@
     </section>
   </div>
 </main>
+<main id="luetjenburg" class="mode-luetjenburg placeholder">
+  <div><h2>Lütjenburg-Tag</h2><p class="muted">Dieser Bereich ist noch leer.</p></div>
+</main>
+
+<main id="vorlese" class="mode-vorlese placeholder">
+  <div><h2>Vorlese-Tag</h2><p class="muted">Dieser Bereich ist noch leer.</p></div>
+</main>
+
 <div id="toast" hidden></div>
 
 <script src="../src/csv.js"></script>

@@ -1,4 +1,4 @@
-// WPU-Zuordnung – Hauptprozess (Electron)
+// Schüler_innen Zuordnung – Hauptprozess (Electron)
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -8,13 +8,15 @@ let win;
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 900, minHeight: 600,
-    title: 'WPU-Zuordnung',
+    title: 'Schüler_innen Zuordnung',
     icon: path.join(__dirname, 'renderer', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   win.setMenuBarVisibility(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
+// Gespeicherte Einstellungen (Standardwerte, BO-Angebote) bleiben trotz Umbenennung erhalten.
+app.setPath('userData', path.join(app.getPath('appData'), 'WPU-Zuordnung'));
 app.setAboutPanelOptions({ copyright: 'Felix Bartels · erstellt mit Claude Opus 5.5' });
 app.whenReady().then(createWindow);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
@@ -61,7 +63,7 @@ handle('export-xlsx', async (res, baseName) => {
   const file = await saveDialog('Als Excel speichern', `${baseName}.xlsx`, 'xlsx', 'Excel');
   if (!file) return null;
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'WPU-Zuordnung';
+  wb.creator = 'Schüler_innen Zuordnung';
   const bold = (ws) => { ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; };
   const wunschText = (w) => ['ohne Platz', 'Erstwunsch', 'Zweitwunsch', 'Drittwunsch', 'anderer Kurs'][w] || '';
 
@@ -128,7 +130,7 @@ handle('export-bo-xlsx', async (res, baseName) => {
   const file = await saveDialog('Als Excel speichern', `${baseName}.xlsx`, 'xlsx', 'Excel');
   if (!file) return null;
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'WPU-Zuordnung';
+  wb.creator = 'Schüler_innen Zuordnung';
   const bold = (ws) => { ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; };
   const mark = (z, r) => (z.runden[r] ? (z.wunschInRunde[r] ? '' : ' (kein Wunsch)') : '');
 
