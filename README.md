@@ -1,13 +1,19 @@
 # Schüler_innen Zuordnung
 
-Desktop-Programm (Windows und Mac) zum Zuordnen von Schülerinnen und Schülern. Oben gibt es einen Reiter je Projekt: **WPU**, **Lütjenburg-Tag**, **BO-Tag**, **Vorlese-Tag**. Lütjenburg-Tag und Vorlese-Tag sind noch leer.
+Desktop-Programm (Windows und Mac) zum Zuordnen von Schülerinnen und Schülern. Oben gibt es einen Reiter je Projekt: **WPU**, **Lütjenburg-Tag**, **BO-Tag**, **Vorlese-Tag**, **Sprachenwahl**.
 
-## Neuen Reiter füllen
-1. `renderer/index.html`: den Platzhalter `<main id="…" class="mode-<name> placeholder">` durch eigene Oberfläche ersetzen (Klasse `mode-<name>` beibehalten).
-2. Kopfzeilen-Knöpfe des Reiters als `<span class="mode-<name> bar">` in den `<header>` setzen.
-3. Eigene Logik in `src/<name>.js` (ohne Oberfläche, testbar in `test/`) und `renderer/<name>.js`, beide in `index.html` einbinden.
-4. Neue Aufrufe an den Hauptprozess (Speichern, Dateidialog) in `main.js` per `handle(...)` anlegen und in `preload.js` in der Liste `ERLAUBT` eintragen.
-Vorbild: BO-Tag (`src/bo.js`, `renderer/bo.js`).
+- **WPU, Lütjenburg-Tag, Vorlese-Tag:** gleiche Funktion (bis zu drei Wünsche, Min/Max je Kurs bzw. Angebot, Konflikte, Losgruppen, manuelle Änderung). Jeder Reiter hat eigene Daten und eigene Standardwerte.
+- **Sprachenwahl:** wie WPU, aber nur Latein oder Französisch. Fehlt der Zweitwunsch, gilt automatisch die andere Sprache. Andere Angaben werden als Hinweis gemeldet.
+- **BO-Tag:** Vorträge in 3 Runden (siehe unten).
+
+## Dateiformate
+- **CSV** (`;`, `,` oder Tab; UTF-8 oder Windows-1252): `Name; Wunsch 1; Wunsch 2; Wunsch 3`, Kopfzeile optional.
+- **Excel (xlsx)**, auch direkt der **itslearning-Umfrage-Export**: Blatt „Antworten“ mit `Name`, `Übermittelt`, `Q1: …`, `Q2: …`, `Q3: …`. Die Spalte „Übermittelt“ wird ignoriert, Q1–Q3 sind Erst- bis Drittwunsch.
+- Gilt für alle Reiter, auch für die Angebotsliste beim BO-Tag.
+
+## Neuen Reiter anlegen
+- Reiter mit Wahlen: in `renderer/start.js` eine Zeile `wahlReiter({ id, titel, … })` ergänzen und in `renderer/index.html` einen Knopf `<button data-mode="id">` in `.modes`.
+- Eigener Aufbau: Vorbild BO-Tag (`src/bo.js` Logik, `renderer/bo.js` Oberfläche). Elemente mit Klasse `mode-<id>` sind nur in diesem Reiter sichtbar. Neue Aufrufe an den Hauptprozess in `main.js` per `handle(...)` und in `preload.js` in `ERLAUBT` eintragen.
 
 ## Reiter WPU
 Schülerinnen und Schüler nach Erst-, Zweit- und Drittwunsch auf WPU-Kurse verteilen.

@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Nur diese Funktionen des Hauptprozesses sind für die Oberfläche freigegeben.
 const ERLAUBT = new Set([
   'csv-open',
+  'xlsx-text',
   'export-xlsx',
   'export-bo-xlsx',
   'export-pdf',

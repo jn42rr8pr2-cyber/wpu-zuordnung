@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const ExcelJS = require('exceljs');
+const { xlsxAlsCsv } = require('./src/xlsx');
 
 let win;
 function createWindow() {
@@ -42,13 +43,19 @@ const handle = (name, fn) => ipcMain.handle(name, async (e, ...args) => {
 
 handle('csv-open', async () => {
   const r = await dialog.showOpenDialog(win, {
-    title: 'CSV-Datei mit Wahlen öffnen', properties: ['openFile'],
-    filters: [{ name: 'CSV', extensions: ['csv', 'txt'] }]
+    title: 'Datei mit Wahlen öffnen (CSV oder Excel)', properties: ['openFile'],
+    filters: [{ name: 'CSV oder Excel', extensions: ['csv', 'txt', 'xlsx'] }]
   });
   if (r.canceled || !r.filePaths[0]) return null;
   const f = r.filePaths[0];
-  return { name: path.basename(f), bytes: new Uint8Array(fs.readFileSync(f)) };
+  const buf = fs.readFileSync(f);
+  // Excel (auch itslearning-Export) wird hier in CSV-Text umgewandelt
+  if (/\.xlsx$/i.test(f)) return { name: path.basename(f), text: await xlsxAlsCsv(buf) };
+  return { name: path.basename(f), bytes: new Uint8Array(buf) };
 });
+
+// Excel-Datei per Drag & Drop: Inhalt kommt aus der Oberfläche
+handle('xlsx-text', async (bytes) => xlsxAlsCsv(Buffer.from(bytes)));
 
 async function saveDialog(title, defaultName, ext, label) {
   const r = await dialog.showSaveDialog(win, {

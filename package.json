@@ -1,7 +1,7 @@
 {
   "name": "wpu-zuordnung",
-  "version": "0.5.0",
-  "description": "Schüler_innen Zuordnung: WPU-Kurse, Lütjenburg-Tag, BO-Tag, Vorlese-Tag",
+  "version": "0.6.0",
+  "description": "Schüler_innen Zuordnung: WPU, Lütjenburg-Tag, BO-Tag, Vorlese-Tag, Sprachenwahl",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -57,7 +57,8 @@
     "copyright": "© 2026 Felix Bartels · erstellt mit Claude Opus 5.5"
   },
   "dependencies": {
-    "exceljs": "^4.4.0"
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.2"
   },
   "devDependencies": {
     "electron": "^45.7.0",

@@ -42,8 +42,8 @@ function boCompute(sofort) {
   boRender();
 }
 
-window.boLoadCsv = (name, bytes) => {
-  const { students, warnings } = WpuCsv.parseStudents(bytes);
+window.boLoadCsv = ({ name, data }) => {
+  const { students, warnings } = WpuCsv.parseStudents(data);
   if (!students.length) { toast('Keine Schüler/innen in der Datei gefunden.'); return; }
   Object.assign(bo, { file: name, students, warnings });
   $('boFile').textContent = `${name} · ${students.length} Schüler/innen`;
@@ -57,7 +57,8 @@ window.boLoadCsv = (name, bytes) => {
     if (k && !da.has(k)) { da.add(k); neu.push({ titel: String(w).trim(), referent: '', raum: '', max: '' }); }
   }));
   if (neu.length) {
-    bo.angebote.push(...neu); boSave(); boRenderAngebote();
+    bo.angebote.push(...neu); boSave(); dropZiele.bo = window.boLoadCsv;
+boRenderAngebote();
     toast(`${neu.length} gewählte Angebote ergänzt – bitte Referent/in und Max prüfen.`);
   }
   boCompute(true);
@@ -141,13 +142,13 @@ const boBaseName = () => 'BO-Tag ' + (bo.file.replace(/\.[^.]+$/, '') || new Dat
 
 // ---------- Ereignisse ----------
 $('boOpen').onclick = async () => {
-  try { const f = await window.api.call('csv-open'); if (f) window.boLoadCsv(f.name, f.bytes); }
+  try { const f = await dateiOeffnen(); if (f) window.boLoadCsv(f); }
   catch (e) { toast('Fehler: ' + e.message); }
 };
 $('boImport').onclick = async () => {
   try {
-    const f = await window.api.call('csv-open'); if (!f) return;
-    let rows = WpuCsv.parseTable(f.bytes);
+    const f = await dateiOeffnen(); if (!f) return;
+    let rows = WpuCsv.parseTable(f.data);
     if (rows.length && /titel|vortrag|angebot|referent/i.test(rows[0].join(' '))) rows = rows.slice(1);
     const da = new Set(bo.angebote.map((a) => String(a.titel).trim().toLowerCase()));
     let n = 0;
@@ -156,12 +157,14 @@ $('boImport').onclick = async () => {
       da.add(titel.toLowerCase()); n++;
       bo.angebote.push({ titel, referent, raum, max: max && !isNaN(parseInt(max, 10)) ? parseInt(max, 10) : '' });
     });
-    boSave(); boRenderAngebote(); boCompute(true);
+    boSave(); dropZiele.bo = window.boLoadCsv;
+boRenderAngebote(); boCompute(true);
     toast(`${n} Angebote übernommen (Spalten: Titel; Referent/in; Raum; Max).`);
   } catch (e) { toast('Fehler: ' + e.message); }
 };
 $('boAdd').onclick = () => {
-  bo.angebote.push({ titel: '', referent: '', raum: '', max: '' }); boSave(); boRenderAngebote();
+  bo.angebote.push({ titel: '', referent: '', raum: '', max: '' }); boSave(); dropZiele.bo = window.boLoadCsv;
+boRenderAngebote();
   const inp = document.querySelector(`#boAngebote input[data-i="${bo.angebote.length - 1}"]`); if (inp) inp.focus();
 };
 $('boAngebote').addEventListener('input', (e) => {
@@ -170,7 +173,8 @@ $('boAngebote').addEventListener('input', (e) => {
 });
 $('boAngebote').addEventListener('click', (e) => {
   const i = e.target.dataset && e.target.dataset.del; if (i == null) return;
-  bo.angebote.splice(+i, 1); boSave(); boRenderAngebote(); boCompute(true);
+  bo.angebote.splice(+i, 1); boSave(); dropZiele.bo = window.boLoadCsv;
+boRenderAngebote(); boCompute(true);
 });
 $('boDefMax').addEventListener('input', () => {
   localStorage.setItem('bo-defmax', $('boDefMax').value);
@@ -188,4 +192,5 @@ $('boXlsx').onclick = async () => {
 };
 $('boPdf').onclick = () => exportPdf(boPdfHtml(), boBaseName());
 
+dropZiele.bo = window.boLoadCsv;
 boRenderAngebote();
