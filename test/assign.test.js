@@ -89,3 +89,30 @@ test('CSV: Kopfzeile, Semikolon, Anführungszeichen, Windows-1252', () => {
   assert.equal(parseStudents(new Uint8Array(bytes)).students[0].name, 'Müller');
   assert.equal(parseStudents('Anna,X,Y\nBen,Y,X').students.length, 2);
 });
+
+test('Manuelle Zuordnung wird übernommen und belegt Plätze', () => {
+  const s = mk([['A', 'X', 'Y'], ['B', 'X', 'Y'], ['C', 'Y', 'X']]);
+  const r = assign(s, { min: 0, max: 2, fixed: { 2: 'X' } });
+  const c = r.zuordnung[2];
+  assert.equal(c.kurs, 'X'); assert.equal(c.wunsch, 2); assert.ok(c.manuell);
+  assert.equal(r.kurse.find((k) => k.name === 'X').anzahl, 2);
+  assert.equal(r.stats.ohne, 0);
+});
+
+test('Manuell über Höchstgröße wird gemeldet', () => {
+  const r = assign(mk([['A', 'X', 'Y'], ['B', 'Y', 'X']]), { min: 0, max: 1, fixed: { 0: 'X', 1: 'X' } });
+  assert.equal(r.konflikte.ueberMax.length, 1);
+  assert.equal(r.zuordnung[1].wunsch, 2);
+});
+
+test('Manuell ohne Platz', () => {
+  const r = assign(mk([['A', 'X', 'Y']]), { min: 0, max: 5, fixed: { 0: '' } });
+  assert.equal(r.stats.ohne, 1); assert.equal(r.konflikte.ohnePlatz[0].grund, 'manuell ohne Platz');
+});
+
+test('Losgruppen: gleiche Wahl, nicht alle bekommen Erstwunsch', () => {
+  const r = assign(mk([['A', 'X', 'Y'], ['B', 'X', 'Y'], ['C', 'X', 'Y'], ['D', 'Y', 'X']]), { min: 0, max: 2 });
+  assert.equal(r.losgruppen.length, 1);
+  const g = r.losgruppen[0];
+  assert.equal(g.erstwunsch, 'X'); assert.equal(g.schueler.length, 3); assert.equal(g.erst, 2);
+});

@@ -63,20 +63,20 @@ handle('export-xlsx', async (res, baseName) => {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'WPU-Zuordnung';
   const bold = (ws) => { ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; };
-  const wunschText = (w) => (w === 1 ? 'Erstwunsch' : w === 2 ? 'Zweitwunsch' : 'ohne Platz');
+  const wunschText = (w) => ['ohne Platz', 'Erstwunsch', 'Zweitwunsch', 'anderer Kurs'][w] || '';
 
   const ws1 = wb.addWorksheet('Zuordnung');
   ws1.columns = [
     { header: 'Name', key: 'name', width: 30 }, { header: 'Kurs', key: 'kurs', width: 24 },
     { header: 'Bekommen', key: 'w', width: 14 }, { header: 'Erstwunsch', key: 'erstwunsch', width: 24 },
-    { header: 'Zweitwunsch', key: 'zweitwunsch', width: 24 }
+    { header: 'Zweitwunsch', key: 'zweitwunsch', width: 24 }, { header: 'Manuell', key: 'man', width: 10 }
   ];
   [...res.zuordnung].sort((a, b) => a.name.localeCompare(b.name, 'de'))
     .forEach((z) => {
-      const row = ws1.addRow({ ...z, w: wunschText(z.wunsch) });
+      const row = ws1.addRow({ ...z, w: wunschText(z.wunsch), man: z.manuell ? 'ja' : '' });
       if (!z.wunsch) row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE2E2' } };
     });
-  bold(ws1); ws1.autoFilter = 'A1:E1';
+  bold(ws1); ws1.autoFilter = 'A1:F1';
 
   const ws2 = wb.addWorksheet('Kurse');
   ws2.columns = [
@@ -98,9 +98,23 @@ handle('export-xlsx', async (res, baseName) => {
   const k = res.konflikte;
   k.ohnePlatz.forEach((z) => ws4.addRow(['Ohne Platz', z.name, `${z.grund} (Wünsche: ${z.erstwunsch || '–'} / ${z.zweitwunsch || '–'})`]));
   k.unterMin.forEach((u) => ws4.addRow(['Kurs unter Mindestgröße', u.kurs, `${u.anzahl} von mindestens ${u.min}; ${u.grund}`]));
+  (k.ueberMax || []).forEach((u) => ws4.addRow(['Kurs über Höchstgröße', u.kurs, `${u.anzahl} statt höchstens ${u.max}; ${u.grund}`]));
   k.hinweise.forEach((h) => ws4.addRow(['Hinweis', '', h]));
-  if (!k.ohnePlatz.length && !k.unterMin.length && !k.hinweise.length) ws4.addRow(['–', '', 'Keine Konflikte']);
+  if (!k.ohnePlatz.length && !k.unterMin.length && !(k.ueberMax || []).length && !k.hinweise.length) ws4.addRow(['–', '', 'Keine Konflikte']);
   bold(ws4);
+
+  if (res.losgruppen && res.losgruppen.length) {
+    const ws5 = wb.addWorksheet('Losgruppen');
+    ws5.columns = [{ header: 'Erstwunsch → Zweitwunsch', width: 34 }, { header: 'Name', width: 30 },
+      { header: 'Aktuell', width: 24 }, { header: 'Bekommen', width: 14 }];
+    res.losgruppen.forEach((g) => {
+      const head = ws5.addRow([`${g.erstwunsch} → ${g.zweitwunsch || '–'} (${g.schueler.length} SuS, ${g.erst}× Erstwunsch)`]);
+      head.font = { bold: true }; head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF3FB' } };
+      [...g.schueler].sort((a, b) => a.name.localeCompare(b.name, 'de'))
+        .forEach((z) => ws5.addRow(['', z.name, z.kurs || 'ohne Platz', wunschText(z.wunsch)]));
+    });
+    bold(ws5);
+  }
 
   await wb.xlsx.writeFile(file);
   return file;
