@@ -55,7 +55,8 @@
   }
 
   // students: [{name, w1, w2, zeile?}]
-  // settings: { min, max, courses: { [kursname]: {min, max} } }
+  // settings: { min, max, courses: { [kursname]: {min, max} }, fixed: { [schülerIndex]: kursname | '' } }
+  // fixed = manuelle Zuordnung: wird nicht optimiert, belegt aber Plätze ('' = bewusst ohne Platz).
   function assign(students, settings) {
     const defMin = Number(settings.min) || 0, defMax = Number(settings.max) || 0;
     const courseNames = collectCourses(students);
@@ -84,6 +85,18 @@
     for (const [k, n] of seen) if (n > 1) hinweise.push(`Name kommt ${n}× vor: ${studs.find((s) => key(s.name) === k).name}`);
     for (const c of courses) if (c.min > c.max) hinweise.push(`Kurs ${c.name}: Mindestgröße (${c.min}) ist größer als Höchstgröße (${c.max}).`);
 
+    // Manuell festgelegte Zuordnungen
+    const fixed = settings.fixed || {};
+    const pinned = new Map(); // idx -> Kursindex oder -1
+    for (const [i, kurs] of Object.entries(fixed)) {
+      const idx = +i; if (!studs[idx]) continue;
+      const k = key(kurs);
+      if (!k) pinned.set(idx, -1);
+      else if (ci.has(k)) pinned.set(idx, ci.get(k));
+    }
+    const pinnedCount = courses.map(() => 0);
+    for (const c of pinned.values()) if (c >= 0) pinnedCount[c]++;
+
     // Graph
     const N = studs.length, C = courses.length;
     const S = 0, st0 = 1, co0 = 1 + N, NONE = 1 + N + C, T = NONE + 1;
@@ -91,6 +104,7 @@
     const U = P * (N + 1) * (C + 1) + 1; // Strafe je Schüler/in ohne Platz
     const mcf = new MinCostFlow(T + 1);
     const edges = studs.map((s, i) => {
+      if (pinned.has(i)) return {};
       mcf.addEdge(S, st0 + i, 1, 0);
       return {
         e1: s.a >= 0 ? mcf.addEdge(st0 + i, co0 + s.a, 1, 0) : null,
@@ -99,30 +113,38 @@
       };
     });
     courses.forEach((c, j) => {
-      const max = Math.max(0, c.max), min = Math.max(0, Math.min(c.min, max));
+      const max = Math.max(0, c.max - pinnedCount[j]), min = Math.max(0, Math.min(c.min - pinnedCount[j], max));
       if (min > 0) mcf.addEdge(co0 + j, T, min, -P);
       if (max - min > 0) mcf.addEdge(co0 + j, T, max - min, 0);
     });
     mcf.addEdge(NONE, T, N, 0);
-    mcf.run(S, T, N);
+    mcf.run(S, T, N - pinned.size);
 
     // Ergebnis
     const zuordnung = studs.map((s, i) => {
       const e = edges[i];
       let kurs = null, wunsch = 0;
-      if (e.e1 && e.e1.cap === 0) { kurs = s.a; wunsch = 1; }
+      const manuell = pinned.has(i);
+      if (manuell) {
+        const c = pinned.get(i);
+        if (c >= 0) { kurs = c; wunsch = c === s.a ? 1 : c === s.b ? 2 : 3; }
+      } else if (e.e1 && e.e1.cap === 0) { kurs = s.a; wunsch = 1; }
       else if (e.e2 && e.e2.cap === 0) { kurs = s.b; wunsch = 2; }
       if (kurs != null) courses[kurs].members.push(s.name);
-      return { name: s.name, zeile: s.zeile, erstwunsch: s.w1, zweitwunsch: s.w2,
-        kurs: kurs != null ? courses[kurs].name : '', wunsch };
+      // wunsch: 1 = Erstwunsch, 2 = Zweitwunsch, 3 = manuell in anderen Kurs, 0 = ohne Platz
+      return { idx: i, name: s.name, zeile: s.zeile, erstwunsch: s.w1, zweitwunsch: s.w2,
+        kurs: kurs != null ? courses[kurs].name : '', wunsch, manuell };
     });
     courses.forEach((c) => c.members.sort((x, y) => x.localeCompare(y, 'de')));
 
     const ohnePlatz = zuordnung.filter((z) => !z.wunsch).map((z) => {
-      const grund = !z.erstwunsch && !z.zweitwunsch ? 'keine Wünsche angegeben'
+      const grund = z.manuell ? 'manuell ohne Platz' : !z.erstwunsch && !z.zweitwunsch ? 'keine Wünsche angegeben'
         : 'Erst- und Zweitwunsch sind voll belegt';
       return { ...z, grund };
     });
+    const ueberMax = courses.filter((c) => c.members.length > c.max).map((c) => ({
+      kurs: c.name, anzahl: c.members.length, max: c.max, grund: 'durch manuelle Zuordnung'
+    }));
     const unterMin = courses.filter((c) => c.members.length < c.min).map((c) => ({
       kurs: c.name, anzahl: c.members.length, min: c.min,
       grund: c.erst + c.zweit < c.min ? `nur ${c.erst + c.zweit} Wahlen insgesamt` : 'zu wenige ohne andere Kurse zu gefährden'
@@ -131,19 +153,41 @@
       schueler: N,
       erst: zuordnung.filter((z) => z.wunsch === 1).length,
       zweit: zuordnung.filter((z) => z.wunsch === 2).length,
+      andere: zuordnung.filter((z) => z.wunsch === 3).length,
+      manuell: pinned.size,
       ohne: ohnePlatz.length
     };
     return {
       zuordnung,
       kurse: courses.map(({ name, min, max, erst, zweit, members }) => ({
         name, min, max, erst, zweit, anzahl: members.length, mitglieder: members,
-        status: members.length < min ? 'unter Mindestgröße' : members.length >= max ? 'voll' : 'ok'
+        status: members.length < min ? 'unter Mindestgröße' : members.length > max ? 'über Höchstgröße' : members.length === max ? 'voll' : 'ok'
       })),
-      konflikte: { ohnePlatz, unterMin, hinweise },
+      konflikte: { ohnePlatz, unterMin, ueberMax, hinweise },
+      losgruppen: losgruppen(zuordnung),
       stats
     };
   }
 
-  const api = { assign, collectCourses };
+  // Gruppen mit gleicher Erst- und Zweitwahl, in denen nicht alle den Erstwunsch bekommen
+  // (dort entscheidet sonst der Zufall der Reihenfolge -> extern losen).
+  function losgruppen(zuordnung) {
+    const map = new Map();
+    for (const z of zuordnung) {
+      if (!z.erstwunsch) continue;
+      const k = key(z.erstwunsch) + '|' + key(z.zweitwunsch);
+      if (!map.has(k)) map.set(k, { erstwunsch: z.erstwunsch, zweitwunsch: z.zweitwunsch, schueler: [] });
+      map.get(k).schueler.push(z);
+    }
+    return [...map.values()].map((g) => ({
+      ...g,
+      erst: g.schueler.filter((z) => z.wunsch === 1).length,
+      zweit: g.schueler.filter((z) => z.wunsch === 2).length,
+      ohne: g.schueler.filter((z) => z.wunsch === 0 || z.wunsch === 3).length
+    })).filter((g) => g.erst < g.schueler.length)
+      .sort((a, b) => b.ohne - a.ohne || (b.schueler.length - b.erst) - (a.schueler.length - a.erst));
+  }
+
+  const api = { assign, collectCourses, losgruppen };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WpuAssign = api;
 })(typeof window !== 'undefined' ? window : globalThis);
