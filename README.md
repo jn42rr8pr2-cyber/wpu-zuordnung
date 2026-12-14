@@ -33,6 +33,8 @@ Vorträge von Referent/innen in **3 Runden** verteilen.
 3. Jede/r besucht 3 verschiedene Vorträge, einen je Runde. Ziele: alle haben 3 Vorträge > möglichst alle mindestens 1, dann 2, dann 3 Wünsche > Rangfolge der Wünsche.
 4. Vorträge laufen nur so viele Runden wie nötig: Wahlen ≤ Max → **eine Runde**, Wahlen ≤ 2 × Max → **zwei Runden**, sonst alle drei. **Welche** Runde(n), wählt das Programm: Plätze je Runde ausgleichen und gemeinsam gewählte kurze Vorträge nicht in dieselbe Runde legen. Reicht das nicht, wird ein Vortrag um eine Runde erweitert und das angezeigt.
 5. **Wahlzettel (PDF)** aus den eingetragenen Angeboten: Name, Klasse, Liste der Vorträge mit Kästchen für Wunsch 1–3.
+6. **Manuell ändern:** Unter „Schüler/innen“ je Runde den Vortrag auswählen. Belegung, Wünsche und Probleme (z. B. Überbelegung) werden sofort neu berechnet; „auto“ bzw. „alle zurücksetzen“ nimmt Änderungen zurück. Die übrigen Zuordnungen bleiben unverändert.
+7. **PDF „Vorträge je Runde“:** eine Seite je Vortrag und Runde mit Teilnehmerliste.
 6. Export: Excel (Schülerplan, Vorträge, Teilnehmerlisten, Probleme) und PDF (Übersicht, Plan je Schüler/in, eine Seite je Vortrag und Runde).
 
 ### Wie im WPU-Reiter verteilt wird

@@ -70,3 +70,5 @@ td:first-child { white-space: nowrap; } .losbar select { min-width: 0; }
 .runde { margin-bottom: 18px; }
 .nw { color: #b42318; font-size: 12px; }
 #boSearch { width: 100%; padding: 6px 8px; margin-bottom: 8px; border: 1px solid #c6ceda; border-radius: 6px; font: inherit; }
+#boPlan select { width: 150px; font-size: 12px; }
+#botab-plan { overflow-x: auto; }
