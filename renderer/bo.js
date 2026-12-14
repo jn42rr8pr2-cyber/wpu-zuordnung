@@ -1,0 +1,191 @@
+// BO-Tag – Oberfläche (nutzt $, esc, toast, exportPdf, PDF_CSS aus app.js)
+const bo = {
+  file: '', students: [], warnings: [], result: null,
+  angebote: JSON.parse(localStorage.getItem('bo-angebote') || '[]')
+};
+{ const d = localStorage.getItem('bo-defmax'); if (d) $('boDefMax').value = d; }
+
+const boMax = (a) => (a.max === '' || a.max == null ? parseInt($('boDefMax').value, 10) || 0 : parseInt(a.max, 10) || 0);
+const boSave = () => localStorage.setItem('bo-angebote', JSON.stringify(bo.angebote));
+
+function boRenderAngebote() {
+  $('boAngebote').innerHTML = `<tr><th>Titel</th><th>Referent/in</th><th>Raum</th><th>Max</th><th title="Wie oft gewählt">Wahlen</th><th>Runden</th><th></th></tr>` +
+    bo.angebote.map((a, i) => `<tr>
+      <td><input type="text" data-i="${i}" data-f="titel" value="${esc(a.titel)}" placeholder="Titel"></td>
+      <td><input type="text" data-i="${i}" data-f="referent" value="${esc(a.referent)}"></td>
+      <td class="num"><input type="text" data-i="${i}" data-f="raum" value="${esc(a.raum)}"></td>
+      <td class="num"><input type="number" min="0" data-i="${i}" data-f="max" value="${esc(a.max ?? '')}" placeholder="${esc($('boDefMax').value)}"></td>
+      <td id="bo-nf-${i}"></td><td id="bo-rd-${i}"></td>
+      <td><button class="small-btn" data-del="${i}" title="Angebot löschen">✕</button></td></tr>`).join('');
+  boInfoSpalten();
+}
+
+function boInfoSpalten() {
+  bo.angebote.forEach((a, i) => {
+    const v = bo.result && bo.result.vortraege.find((x) => x.titel.toLowerCase() === String(a.titel).trim().replace(/\s+/g, ' ').toLowerCase());
+    const nf = $('bo-nf-' + i), rd = $('bo-rd-' + i);
+    if (!nf) return;
+    nf.textContent = v ? v.nachfrage : '';
+    rd.innerHTML = !v ? '' : v.einmal ? '<span class="badge r1" title="Wenig gewählt: nur Runde 1">nur 1</span>'
+      : `<span class="badge r3" title="${esc(v.mehrfachGrund || 'häufig gewählt')}">1–3</span>`;
+  });
+}
+
+let boTimer;
+function boCompute(sofort) {
+  clearTimeout(boTimer);
+  if (!sofort) { boTimer = setTimeout(() => boCompute(true), 250); return; }
+  if (!bo.students.length) { boInfoSpalten(); return; }
+  const offers = bo.angebote.map((a) => ({ ...a, max: boMax(a) }));
+  bo.result = WpuBo.boAssign(bo.students, offers);
+  bo.result.konflikte.hinweise = [...bo.warnings.map((w) => w.text), ...bo.result.konflikte.hinweise];
+  boRender();
+}
+
+window.boLoadCsv = (name, bytes) => {
+  const { students, warnings } = WpuCsv.parseStudents(bytes);
+  if (!students.length) { toast('Keine Schüler/innen in der Datei gefunden.'); return; }
+  Object.assign(bo, { file: name, students, warnings });
+  $('boFile').textContent = `${name} · ${students.length} Schüler/innen`;
+  $('boLeer').hidden = true; $('boErgebnis').hidden = false;
+  $('boXlsx').disabled = $('boPdf').disabled = false;
+  // Gewählte, aber noch nicht eingetragene Angebote ergänzen
+  const da = new Set(bo.angebote.map((a) => String(a.titel).trim().toLowerCase()));
+  const neu = [];
+  students.forEach((s) => [s.w1, s.w2, s.w3].forEach((w) => {
+    const k = String(w || '').trim().toLowerCase();
+    if (k && !da.has(k)) { da.add(k); neu.push({ titel: String(w).trim(), referent: '', raum: '', max: '' }); }
+  }));
+  if (neu.length) {
+    bo.angebote.push(...neu); boSave(); boRenderAngebote();
+    toast(`${neu.length} gewählte Angebote ergänzt – bitte Referent/in und Max prüfen.`);
+  }
+  boCompute(true);
+};
+
+const wunschMark = (z, r) => (z.runden[r] ? (z.wunschInRunde[r] ? ` <span class="w2">(W${z.wunschInRunde[r]})</span>` : ' <span class="nw">(kein Wunsch)</span>') : '');
+
+function boRender() {
+  const r = bo.result, s = r.stats, k = r.konflikte;
+  const pct = (n) => (s.n ? Math.round((100 * n) / s.n) : 0);
+  $('boStats').innerHTML = `
+    <div class="stat"><span>Schüler/innen</span><b>${s.n}</b></div>
+    <div class="stat good"><span>3 Wünsche erfüllt</span><b>${s.treffer[3]} <small>(${pct(s.treffer[3])} %)</small></b></div>
+    <div class="stat good"><span>2 Wünsche erfüllt</span><b>${s.treffer[2]} <small>(${pct(s.treffer[2])} %)</small></b></div>
+    <div class="stat ${s.treffer[1] ? 'bad' : ''}"><span>nur 1 Wunsch</span><b>${s.treffer[1]}</b></div>
+    <div class="stat ${s.treffer[0] ? 'bad' : ''}"><span>kein Wunsch</span><b>${s.treffer[0]}</b></div>
+    <div class="stat ${k.probleme.length ? 'bad' : 'good'}"><span>Probleme</span><b>${k.probleme.length}</b></div>`;
+  boInfoSpalten();
+
+  let h = '';
+  const wenig = r.schueler.filter((z) => z.treffer < 2);
+  if (!k.probleme.length && !wenig.length) h += `<div class="ok-box">Alle haben 3 Vorträge und mindestens 2 davon gewünscht.</div>`;
+  if (k.probleme.length) h += `<h2>Probleme (${k.probleme.length})</h2>` + k.probleme.map((x) => `<div class="konflikt">${esc(x)}</div>`).join('');
+  if (wenig.length) h += `<h2>Weniger als 2 Wünsche erfüllt (${wenig.length})</h2>` + wenig.map((z) =>
+    `<div class="konflikt"><b>${esc(z.name)}</b> – Wünsche: ${esc(z.wuensche.map((w) => w || '–').join(' / '))}; bekommt: ${esc(z.runden.map((x) => x || '–').join(' / '))}</div>`).join('');
+  const einmal = r.vortraege.filter((v) => v.einmal);
+  if (einmal.length) h += `<h2>Nur in Runde 1 (${einmal.length})</h2><p class="muted small">Diese Vorträge wurden höchstens so oft gewählt, wie ein Durchgang Plätze hat.</p>` +
+    `<div class="konflikt hinweis">${einmal.map((v) => `${esc(v.titel)} (${v.nachfrage} Wahlen, max. ${v.max})`).join(' · ')}</div>`;
+  const geoeffnet = r.vortraege.filter((v) => v.mehrfachGrund);
+  if (geoeffnet.length) h += `<h2>Trotz weniger Wahlen in allen Runden (${geoeffnet.length})</h2>` +
+    geoeffnet.map((v) => `<div class="konflikt hinweis"><b>${esc(v.titel)}</b>: ${esc(v.mehrfachGrund)}</div>`).join('');
+  if (k.hinweise.length) h += `<h2>Hinweise zur Datei (${k.hinweise.length})</h2>` + k.hinweise.map((x) => `<div class="konflikt hinweis">${esc(x)}</div>`).join('');
+  $('botab-probleme').innerHTML = h;
+
+  const wunschIn = (name, r0, titel) => {
+    const z = bo.result.schueler.find((x) => x.name === name && x.runden[r0] === titel);
+    return z && !z.wunschInRunde[r0] ? ' <span class="nw">(kein Wunsch)</span>' : '';
+  };
+  $('botab-runden').innerHTML = [0, 1, 2].map((rr) => `<div class="runde"><h2>Runde ${rr + 1}</h2><div class="listen">` +
+    r.vortraege.filter((v) => v.angeboten[rr] && (v.einmal || v.teilnehmer[rr].length)).map((v) =>
+      `<div class="liste"><b>${esc(v.titel)}</b> <span class="muted">(${v.teilnehmer[rr].length}/${v.max})</span>
+       <div class="muted small">${esc([v.referent, v.raum].filter(Boolean).join(' · '))}</div>
+       <ol>${v.teilnehmer[rr].map((n) => `<li>${esc(n)}${wunschIn(n, rr, v.titel)}</li>`).join('')}</ol></div>`).join('') + `</div></div>`).join('');
+  boRenderPlan();
+}
+
+function boRenderPlan() {
+  const q = $('boSearch').value.trim().toLowerCase();
+  const rows = [...bo.result.schueler].sort((a, b) => a.name.localeCompare(b.name, 'de'))
+    .filter((z) => !q || [z.name, ...z.runden, ...z.wuensche].join(' ').toLowerCase().includes(q));
+  $('boPlan').innerHTML = `<tr><th>Name</th><th>Runde 1</th><th>Runde 2</th><th>Runde 3</th><th>Wünsche</th><th>Erfüllt</th></tr>` +
+    rows.map((z) => `<tr class="${z.treffer < 2 ? 'bad' : ''}"><td>${esc(z.name)}</td>
+      ${[0, 1, 2].map((r) => `<td>${esc(z.runden[r] || '–')}${wunschMark(z, r)}</td>`).join('')}
+      <td class="muted small">${esc(z.wuensche.map((w) => w || '–').join(' / '))}</td><td>${z.treffer}/3</td></tr>`).join('');
+}
+
+// ---------- PDF ----------
+function boPdfHtml() {
+  const r = bo.result, s = r.stats, k = r.konflikte;
+  const datum = new Date().toLocaleDateString('de-DE');
+  const seiten = [];
+  r.vortraege.forEach((v) => [0, 1, 2].forEach((rr) => {
+    if (!v.angeboten[rr] || !v.teilnehmer[rr].length) return;
+    seiten.push(`<div class="page"><h1>${esc(v.titel)} – Runde ${rr + 1}</h1>
+      <div class="meta">${esc([v.referent, v.raum].filter(Boolean).join(' · '))}${v.referent || v.raum ? ' · ' : ''}${v.teilnehmer[rr].length} von ${v.max} Plätzen · BO-Tag, Stand ${datum}</div>
+      <ol>${v.teilnehmer[rr].map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div>`);
+  }));
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${PDF_CSS}</style></head><body>
+    <h1>BO-Tag – Vortragszuteilung</h1><div class="meta">${esc(bo.file)} · Stand ${datum}</div>
+    <p>${s.n} Schüler/innen · 3 Wünsche: ${s.treffer[3]} · 2 Wünsche: ${s.treffer[2]} · 1 Wunsch: ${s.treffer[1]} · kein Wunsch: ${s.treffer[0]}</p>
+    <h2>Vorträge</h2><table><tr><th>Vortrag</th><th>Referent/in</th><th>Raum</th><th>Max</th><th>Wahlen</th><th>R1</th><th>R2</th><th>R3</th></tr>
+    ${r.vortraege.map((v) => `<tr><td>${esc(v.titel)}</td><td>${esc(v.referent)}</td><td>${esc(v.raum)}</td><td>${v.max}</td><td>${v.nachfrage}</td>${v.teilnehmer.map((l, i) => `<td>${v.angeboten[i] ? l.length : '–'}</td>`).join('')}</tr>`).join('')}</table>
+    <h2>Probleme und Hinweise</h2>${k.probleme.length + k.hinweise.length ? `<ul>${[...k.probleme, ...k.hinweise].map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>Keine.</p>'}
+    <div class="page"><h1>Plan je Schüler/in</h1><table><tr><th>Name</th><th>Runde 1</th><th>Runde 2</th><th>Runde 3</th></tr>
+    ${[...r.schueler].sort((a, b) => a.name.localeCompare(b.name, 'de')).map((z) => `<tr><td>${esc(z.name)}</td>${z.runden.map((x) => `<td>${esc(x || '–')}</td>`).join('')}</tr>`).join('')}</table></div>
+    ${seiten.join('')}
+  </body></html>`;
+}
+
+const boBaseName = () => 'BO-Tag ' + (bo.file.replace(/\.[^.]+$/, '') || new Date().toISOString().slice(0, 10));
+
+// ---------- Ereignisse ----------
+$('boOpen').onclick = async () => {
+  try { const f = await window.api.call('csv-open'); if (f) window.boLoadCsv(f.name, f.bytes); }
+  catch (e) { toast('Fehler: ' + e.message); }
+};
+$('boImport').onclick = async () => {
+  try {
+    const f = await window.api.call('csv-open'); if (!f) return;
+    let rows = WpuCsv.parseTable(f.bytes);
+    if (rows.length && /titel|vortrag|angebot|referent/i.test(rows[0].join(' '))) rows = rows.slice(1);
+    const da = new Set(bo.angebote.map((a) => String(a.titel).trim().toLowerCase()));
+    let n = 0;
+    rows.forEach(([titel = '', referent = '', raum = '', max = '']) => {
+      if (!titel || da.has(titel.toLowerCase())) return;
+      da.add(titel.toLowerCase()); n++;
+      bo.angebote.push({ titel, referent, raum, max: max && !isNaN(parseInt(max, 10)) ? parseInt(max, 10) : '' });
+    });
+    boSave(); boRenderAngebote(); boCompute(true);
+    toast(`${n} Angebote übernommen (Spalten: Titel; Referent/in; Raum; Max).`);
+  } catch (e) { toast('Fehler: ' + e.message); }
+};
+$('boAdd').onclick = () => {
+  bo.angebote.push({ titel: '', referent: '', raum: '', max: '' }); boSave(); boRenderAngebote();
+  const inp = document.querySelector(`#boAngebote input[data-i="${bo.angebote.length - 1}"]`); if (inp) inp.focus();
+};
+$('boAngebote').addEventListener('input', (e) => {
+  const el = e.target; if (el.dataset.i == null) return;
+  bo.angebote[el.dataset.i][el.dataset.f] = el.value; boSave(); boCompute();
+});
+$('boAngebote').addEventListener('click', (e) => {
+  const i = e.target.dataset && e.target.dataset.del; if (i == null) return;
+  bo.angebote.splice(+i, 1); boSave(); boRenderAngebote(); boCompute(true);
+});
+$('boDefMax').addEventListener('input', () => {
+  localStorage.setItem('bo-defmax', $('boDefMax').value);
+  document.querySelectorAll('#boAngebote input[data-f="max"]').forEach((x) => (x.placeholder = $('boDefMax').value));
+  boCompute();
+});
+document.querySelectorAll('.bo-tabs button').forEach((b) => (b.onclick = () => {
+  document.querySelectorAll('.bo-tabs button').forEach((x) => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.botab').forEach((t) => (t.hidden = t.id !== 'botab-' + b.dataset.botab));
+}));
+$('boSearch').addEventListener('input', boRenderPlan);
+$('boXlsx').onclick = async () => {
+  try { const f = await window.api.call('export-bo-xlsx', bo.result, boBaseName()); if (f) toast('Gespeichert: ' + f); }
+  catch (e) { toast('Fehler: ' + e.message); }
+};
+$('boPdf').onclick = () => exportPdf(boPdfHtml(), boBaseName());
+
+boRenderAngebote();

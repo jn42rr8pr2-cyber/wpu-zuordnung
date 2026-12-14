@@ -116,3 +116,47 @@ test('Losgruppen: gleiche Wahl, nicht alle bekommen Erstwunsch', () => {
   const g = r.losgruppen[0];
   assert.equal(g.erstwunsch, 'X'); assert.equal(g.schueler.length, 3); assert.equal(g.erst, 2);
 });
+
+// Brute Force mit Drittwunsch: Ziel [fehlende Mindestplätze, Drittwünsche, -Erstwünsche]
+function brute3(students, min, max) {
+  let best = null; const n = students.length;
+  const courses = new Set(students.flatMap((s) => [s.w1, s.w2, s.w3]));
+  for (let m = 0; m < 3 ** n; m++) {
+    const cnt = {}; let erst = 0, dritt = 0, x = m;
+    students.forEach((s) => { const r = x % 3; x = (x - r) / 3; const k = [s.w1, s.w2, s.w3][r]; cnt[k] = (cnt[k] || 0) + 1; if (r === 0) erst++; if (r === 2) dritt++; });
+    if (Object.values(cnt).some((c) => c > max)) continue;
+    const fehl = [...courses].reduce((a, c) => a + Math.max(0, min - (cnt[c] || 0)), 0);
+    const score = [fehl, dritt, -erst];
+    if (!best || score.join() !== best.join() && (score[0] - best[0] || score[1] - best[1] || score[2] - best[2]) < 0) best = score;
+  }
+  return best;
+}
+
+test('Drittwunsch nur als Ausweg, Ergebnis optimal (Zufallsfälle)', () => {
+  let seed = 11; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  const K = ['A', 'B', 'C', 'D', 'E'];
+  for (let t = 0; t < 200; t++) {
+    const n = 3 + Math.floor(rnd() * 5);
+    const s = Array.from({ length: n }, (_, i) => {
+      const p = [...K].sort(() => rnd() - 0.5);
+      return { name: 'S' + i, w1: p[0], w2: p[1], w3: p[2] };
+    });
+    const min = Math.floor(rnd() * 2), max = 1 + Math.floor(rnd() * 3);
+    const best = brute3(s, min, max);
+    const r = assign(s, { min, max });
+    if (!best) { assert.ok(r.stats.ohne > 0); continue; }
+    assert.equal(r.stats.ohne, 0);
+    const fehl = r.kurse.reduce((a, k) => a + Math.max(0, k.min - k.anzahl), 0);
+    assert.deepStrictEqual([fehl, r.stats.dritt, -r.stats.erst], best);
+  }
+});
+
+test('Drittwunsch verhindert "ohne Platz"', () => {
+  const r = assign([{ name: 'A', w1: 'X', w2: 'Y', w3: 'Z' }, { name: 'B', w1: 'X', w2: 'Y', w3: 'Z' }, { name: 'C', w1: 'X', w2: 'Y', w3: 'Z' }], { min: 0, max: 1 });
+  assert.equal(r.stats.ohne, 0); assert.equal(r.stats.dritt, 1);
+});
+
+test('CSV mit vierter Spalte', () => {
+  const r = parseStudents('Name;Erstwunsch;Zweitwunsch;Drittwunsch\nAnna;X;Y;Z\nBen;Y;X\n');
+  assert.equal(r.students[0].w3, 'Z'); assert.equal(r.students[1].w3, '');
+});

@@ -1,0 +1,67 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { boAssign } = require('../src/bo');
+
+function pruefe(r, offers) {
+  const max = new Map(offers.map((o) => [o.titel, o.max]));
+  for (const z of r.schueler) {
+    const belegt = z.runden.filter(Boolean);
+    assert.equal(new Set(belegt).size, belegt.length, 'kein Vortrag doppelt');
+  }
+  for (const v of r.vortraege) {
+    v.teilnehmer.forEach((l, i) => {
+      assert.ok(l.length <= max.get(v.titel), `${v.titel} R${i + 1} über Max`);
+      if (v.einmal && i > 0) assert.equal(l.length, 0, 'Einmal-Vortrag nur in Runde 1');
+    });
+  }
+}
+
+test('Einfacher Fall: alle bekommen alle 3 Wünsche', () => {
+  const offers = ['A', 'B', 'C', 'D'].map((t) => ({ titel: t, max: 10 }));
+  const s = Array.from({ length: 12 }, (_, i) => ({ name: 'S' + i, w1: 'A', w2: 'B', w3: 'C' }));
+  const r = boAssign(s, offers);
+  pruefe(r, offers);
+  assert.equal(r.stats.treffer[3], 12);
+  assert.equal(r.konflikte.probleme.length, 0);
+});
+
+test('Wenig gewählter Vortrag läuft nur in Runde 1', () => {
+  const offers = [{ titel: 'Polizei', max: 20 }, { titel: 'Bank', max: 20 }, { titel: 'Klinik', max: 20 }, { titel: 'Handwerk', max: 20 }];
+  const s = Array.from({ length: 30 }, (_, i) => ({ name: 'S' + i, w1: 'Polizei', w2: 'Bank', w3: i < 5 ? 'Handwerk' : 'Klinik' }));
+  const r = boAssign(s, offers);
+  pruefe(r, offers);
+  const h = r.vortraege.find((v) => v.titel === 'Handwerk');
+  assert.ok(h.einmal);
+  assert.equal(h.teilnehmer[0].length >= 5, true);
+  assert.equal(r.stats.treffer[3], 30);
+});
+
+test('Einmal-Vortrag wird wieder geöffnet, wenn Runde 2/3 sonst zu klein', () => {
+  const offers = [{ titel: 'A', max: 10 }, { titel: 'B', max: 10 }, { titel: 'C', max: 10 }];
+  const s = Array.from({ length: 10 }, (_, i) => ({ name: 'S' + i, w1: 'A', w2: 'B', w3: 'C' }));
+  const r = boAssign(s, offers);
+  pruefe(r, offers);
+  assert.equal(r.stats.treffer[3], 10);
+  assert.equal(r.konflikte.probleme.length, 0);
+});
+
+test('Zufallsfälle: gültige Pläne, keine Probleme bei genug Plätzen', () => {
+  let seed = 3; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  for (let t = 0; t < 150; t++) {
+    const K = 4 + Math.floor(rnd() * 8);
+    const offers = Array.from({ length: K }, (_, i) => ({ titel: 'V' + i, max: 2 + Math.floor(rnd() * 10) }));
+    const kap = offers.reduce((a, o) => a + o.max, 0);
+    const n = Math.max(3, Math.floor(kap * (0.4 + rnd() * 0.5)));
+    const pop = offers.map(() => rnd() ** 2 + 0.05);
+    const pick = (ex) => { for (;;) { let x = rnd() * pop.reduce((a, b) => a + b); for (let i = 0; i < K; i++) { x -= pop[i]; if (x <= 0) { if (!ex.includes(i)) return i; break; } } } };
+    const s = Array.from({ length: n }, (_, i) => { const a = pick([]), b = pick([a]), c = pick([a, b]); return { name: 'S' + i, w1: 'V' + a, w2: 'V' + b, w3: 'V' + c }; });
+    const r = boAssign(s, offers);
+    pruefe(r, offers);
+    // offensichtlich unlösbar (jede/r kann jeden Vortrag nur einmal besuchen)? Dann muss ein Problem gemeldet sein.
+    const moeglich = offers.reduce((a, o) => a + Math.min(3 * o.max, n), 0) >= 3 * n;
+    if (!moeglich) { assert.ok(r.konflikte.probleme.length > 0); continue; }
+    const voll = r.schueler.every((z) => z.runden.every(Boolean));
+    assert.ok(voll, `Fall ${t}: alle haben 3 Vorträge (${r.konflikte.probleme.join('; ')})`);
+    assert.equal(r.konflikte.probleme.length, 0, `Fall ${t}: ${r.konflikte.probleme.join('; ')}`);
+  }
+});

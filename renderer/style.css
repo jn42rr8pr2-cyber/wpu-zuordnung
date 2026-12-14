@@ -53,3 +53,20 @@ tr.man td { background: #eef3fb; }
 table.los { margin-bottom: 16px; }
 .grow { overflow-x: auto; }
 td:first-child { white-space: nowrap; } .losbar select { min-width: 0; }
+/* Modus WPU / BO-Tag */
+.bar { display: contents; }
+body[data-mode="wpu"] .mode-bo, body[data-mode="bo"] .mode-wpu { display: none !important; }
+.modes { display: flex; gap: 2px; background: #eef2f8; border-radius: 8px; padding: 2px; }
+.modes button { border: none; background: none; padding: 4px 12px; border-radius: 6px; }
+.modes button.active { background: #1f4e8c; color: #fff; }
+.bo-angebote { width: 640px; flex: none; }
+.bo-angebote td:first-child { width: 34%; }
+.bo-angebote td input[type=text] { width: 100%; padding: 3px 6px; border: 1px solid #c6ceda; border-radius: 6px; font: inherit; }
+.bo-angebote td.num { width: 70px; }
+.row { display: flex; gap: 8px; margin-top: 10px; }
+#bo .drop { margin: 0; min-height: 260px; }
+.badge { font-size: 11px; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.badge.r1 { background: #fff3d6; color: #7a5200; } .badge.r3 { background: #e6f2ea; color: #2e6b42; }
+.runde { margin-bottom: 18px; }
+.nw { color: #b42318; font-size: 12px; }
+#boSearch { width: 100%; padding: 6px 8px; margin-bottom: 8px; border: 1px solid #c6ceda; border-radius: 6px; font: inherit; }

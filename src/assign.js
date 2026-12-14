@@ -1,8 +1,9 @@
 // WPU-Zuordnung per Min-Cost-Flow.
 // Rangfolge der Ziele (lexikografisch über die Kosten):
-//   1. jede/r bekommt Erst- oder Zweitwunsch (sonst Konflikt)
+//   1. jede/r bekommt einen ihrer Wünsche (sonst Konflikt)
 //   2. jeder Kurs erreicht seine Mindestgröße (sonst Konflikt)
-//   3. möglichst viele bekommen den Erstwunsch
+//   3. möglichst wenige bekommen den Drittwunsch (nur als Ausweg)
+//   4. möglichst viele bekommen den Erstwunsch
 // Höchstgrößen werden nie überschritten.
 (function (root) {
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -48,7 +49,7 @@
   // Kurse aus den Wünschen sammeln (Groß-/Kleinschreibung egal, erste Schreibweise gewinnt)
   function collectCourses(students) {
     const map = new Map();
-    for (const s of students) for (const w of [s.w1, s.w2]) {
+    for (const s of students) for (const w of [s.w1, s.w2, s.w3]) {
       const k = key(w); if (k && !map.has(k)) map.set(k, norm(w));
     }
     return [...map.values()].sort((a, b) => a.localeCompare(b, 'de'));
@@ -65,20 +66,25 @@
       const o = (settings.courses && settings.courses[name]) || {};
       const min = Number.isFinite(+o.min) && o.min !== '' && o.min != null ? +o.min : defMin;
       const max = Number.isFinite(+o.max) && o.max !== '' && o.max != null ? +o.max : defMax;
-      return { name, min, max, erst: 0, zweit: 0, members: [] };
+      return { name, min, max, erst: 0, zweit: 0, dritt: 0, members: [] };
     });
 
     const hinweise = [];
+    const mitDritt = students.some((s) => norm(s.w3));
     const studs = students.map((s, i) => {
       const a = ci.has(key(s.w1)) ? ci.get(key(s.w1)) : -1;
       let b = ci.has(key(s.w2)) ? ci.get(key(s.w2)) : -1;
+      let c = ci.has(key(s.w3)) ? ci.get(key(s.w3)) : -1;
       const wo = s.zeile ? ` (Zeile ${s.zeile})` : '';
       if (a < 0) hinweise.push(`${s.name}${wo}: kein Erstwunsch angegeben.`);
       if (b < 0) hinweise.push(`${s.name}${wo}: kein Zweitwunsch angegeben.`);
       if (a >= 0 && a === b) { hinweise.push(`${s.name}${wo}: Erst- und Zweitwunsch sind gleich.`); b = -1; }
+      if (c >= 0 && (c === a || c === b)) { hinweise.push(`${s.name}${wo}: Drittwunsch wiederholt einen anderen Wunsch.`); c = -1; }
+      if (c < 0 && mitDritt && !norm(s.w3)) hinweise.push(`${s.name}${wo}: kein Drittwunsch angegeben.`);
       if (a >= 0) courses[a].erst++;
       if (b >= 0) courses[b].zweit++;
-      return { idx: i, name: s.name, zeile: s.zeile, w1: norm(s.w1), w2: norm(s.w2), a, b };
+      if (c >= 0) courses[c].dritt++;
+      return { idx: i, name: s.name, zeile: s.zeile, w1: norm(s.w1), w2: norm(s.w2), w3: norm(s.w3), a, b, c };
     });
     const seen = new Map();
     for (const s of studs) { const k = key(s.name); seen.set(k, (seen.get(k) || 0) + 1); }
@@ -100,7 +106,8 @@
     // Graph
     const N = studs.length, C = courses.length;
     const S = 0, st0 = 1, co0 = 1 + N, NONE = 1 + N + C, T = NONE + 1;
-    const P = N + 1;               // Strafe je fehlendem Platz bis zur Mindestgröße
+    const D = N + 1;               // Kosten Drittwunsch (wiegt mehr als alle Zweitwünsche zusammen)
+    const P = N * D + N + 1;       // Strafe je fehlendem Platz bis zur Mindestgröße
     const U = P * (N + 1) * (C + 1) + 1; // Strafe je Schüler/in ohne Platz
     const mcf = new MinCostFlow(T + 1);
     const edges = studs.map((s, i) => {
@@ -109,6 +116,7 @@
       return {
         e1: s.a >= 0 ? mcf.addEdge(st0 + i, co0 + s.a, 1, 0) : null,
         e2: s.b >= 0 ? mcf.addEdge(st0 + i, co0 + s.b, 1, 1) : null,
+        e3: s.c >= 0 ? mcf.addEdge(st0 + i, co0 + s.c, 1, D) : null,
         none: mcf.addEdge(st0 + i, NONE, 1, U)
       };
     });
@@ -127,19 +135,20 @@
       const manuell = pinned.has(i);
       if (manuell) {
         const c = pinned.get(i);
-        if (c >= 0) { kurs = c; wunsch = c === s.a ? 1 : c === s.b ? 2 : 3; }
+        if (c >= 0) { kurs = c; wunsch = c === s.a ? 1 : c === s.b ? 2 : c === s.c ? 3 : 4; }
       } else if (e.e1 && e.e1.cap === 0) { kurs = s.a; wunsch = 1; }
       else if (e.e2 && e.e2.cap === 0) { kurs = s.b; wunsch = 2; }
+      else if (e.e3 && e.e3.cap === 0) { kurs = s.c; wunsch = 3; }
       if (kurs != null) courses[kurs].members.push(s.name);
-      // wunsch: 1 = Erstwunsch, 2 = Zweitwunsch, 3 = manuell in anderen Kurs, 0 = ohne Platz
-      return { idx: i, name: s.name, zeile: s.zeile, erstwunsch: s.w1, zweitwunsch: s.w2,
+      // wunsch: 1/2/3 = Erst-/Zweit-/Drittwunsch, 4 = manuell in anderen Kurs, 0 = ohne Platz
+      return { idx: i, name: s.name, zeile: s.zeile, erstwunsch: s.w1, zweitwunsch: s.w2, drittwunsch: s.w3,
         kurs: kurs != null ? courses[kurs].name : '', wunsch, manuell };
     });
     courses.forEach((c) => c.members.sort((x, y) => x.localeCompare(y, 'de')));
 
     const ohnePlatz = zuordnung.filter((z) => !z.wunsch).map((z) => {
-      const grund = z.manuell ? 'manuell ohne Platz' : !z.erstwunsch && !z.zweitwunsch ? 'keine Wünsche angegeben'
-        : 'Erst- und Zweitwunsch sind voll belegt';
+      const grund = z.manuell ? 'manuell ohne Platz' : !z.erstwunsch && !z.zweitwunsch && !z.drittwunsch ? 'keine Wünsche angegeben'
+        : 'alle Wünsche sind voll belegt';
       return { ...z, grund };
     });
     const ueberMax = courses.filter((c) => c.members.length > c.max).map((c) => ({
@@ -147,20 +156,22 @@
     }));
     const unterMin = courses.filter((c) => c.members.length < c.min).map((c) => ({
       kurs: c.name, anzahl: c.members.length, min: c.min,
-      grund: c.erst + c.zweit < c.min ? `nur ${c.erst + c.zweit} Wahlen insgesamt` : 'zu wenige ohne andere Kurse zu gefährden'
+      grund: c.erst + c.zweit + c.dritt < c.min ? `nur ${c.erst + c.zweit + c.dritt} Wahlen insgesamt` : 'zu wenige ohne andere Kurse zu gefährden'
     }));
     const stats = {
       schueler: N,
       erst: zuordnung.filter((z) => z.wunsch === 1).length,
       zweit: zuordnung.filter((z) => z.wunsch === 2).length,
-      andere: zuordnung.filter((z) => z.wunsch === 3).length,
+      dritt: zuordnung.filter((z) => z.wunsch === 3).length,
+      andere: zuordnung.filter((z) => z.wunsch === 4).length,
+      mitDritt,
       manuell: pinned.size,
       ohne: ohnePlatz.length
     };
     return {
       zuordnung,
-      kurse: courses.map(({ name, min, max, erst, zweit, members }) => ({
-        name, min, max, erst, zweit, anzahl: members.length, mitglieder: members,
+      kurse: courses.map(({ name, min, max, erst, zweit, dritt, members }) => ({
+        name, min, max, erst, zweit, dritt, anzahl: members.length, mitglieder: members,
         status: members.length < min ? 'unter Mindestgröße' : members.length > max ? 'über Höchstgröße' : members.length === max ? 'voll' : 'ok'
       })),
       konflikte: { ohnePlatz, unterMin, ueberMax, hinweise },
@@ -169,25 +180,26 @@
     };
   }
 
-  // Gruppen mit gleicher Erst- und Zweitwahl, in denen nicht alle den Erstwunsch bekommen
+  // Gruppen mit gleicher Erst-, Zweit- und Drittwahl, in denen nicht alle den Erstwunsch bekommen
   // (dort entscheidet sonst der Zufall der Reihenfolge -> extern losen).
   function losgruppen(zuordnung) {
     const map = new Map();
     for (const z of zuordnung) {
       if (!z.erstwunsch) continue;
-      const k = key(z.erstwunsch) + '|' + key(z.zweitwunsch);
-      if (!map.has(k)) map.set(k, { erstwunsch: z.erstwunsch, zweitwunsch: z.zweitwunsch, schueler: [] });
+      const k = key(z.erstwunsch) + '|' + key(z.zweitwunsch) + '|' + key(z.drittwunsch);
+      if (!map.has(k)) map.set(k, { erstwunsch: z.erstwunsch, zweitwunsch: z.zweitwunsch, drittwunsch: z.drittwunsch, schueler: [] });
       map.get(k).schueler.push(z);
     }
     return [...map.values()].map((g) => ({
       ...g,
       erst: g.schueler.filter((z) => z.wunsch === 1).length,
       zweit: g.schueler.filter((z) => z.wunsch === 2).length,
-      ohne: g.schueler.filter((z) => z.wunsch === 0 || z.wunsch === 3).length
+      dritt: g.schueler.filter((z) => z.wunsch === 3).length,
+      ohne: g.schueler.filter((z) => z.wunsch === 0 || z.wunsch === 4).length
     })).filter((g) => g.erst < g.schueler.length)
       .sort((a, b) => b.ohne - a.ohne || (b.schueler.length - b.erst) - (a.schueler.length - a.erst));
   }
 
-  const api = { assign, collectCourses, losgruppen };
+  const api = { assign, collectCourses, losgruppen, MinCostFlow };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WpuAssign = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -63,26 +63,29 @@ handle('export-xlsx', async (res, baseName) => {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'WPU-Zuordnung';
   const bold = (ws) => { ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; };
-  const wunschText = (w) => ['ohne Platz', 'Erstwunsch', 'Zweitwunsch', 'anderer Kurs'][w] || '';
+  const wunschText = (w) => ['ohne Platz', 'Erstwunsch', 'Zweitwunsch', 'Drittwunsch', 'anderer Kurs'][w] || '';
 
   const ws1 = wb.addWorksheet('Zuordnung');
   ws1.columns = [
     { header: 'Name', key: 'name', width: 30 }, { header: 'Kurs', key: 'kurs', width: 24 },
     { header: 'Bekommen', key: 'w', width: 14 }, { header: 'Erstwunsch', key: 'erstwunsch', width: 24 },
-    { header: 'Zweitwunsch', key: 'zweitwunsch', width: 24 }, { header: 'Manuell', key: 'man', width: 10 }
+    { header: 'Zweitwunsch', key: 'zweitwunsch', width: 24 },
+    ...(res.stats.mitDritt ? [{ header: 'Drittwunsch', key: 'drittwunsch', width: 24 }] : []),
+    { header: 'Manuell', key: 'man', width: 10 }
   ];
   [...res.zuordnung].sort((a, b) => a.name.localeCompare(b.name, 'de'))
     .forEach((z) => {
       const row = ws1.addRow({ ...z, w: wunschText(z.wunsch), man: z.manuell ? 'ja' : '' });
       if (!z.wunsch) row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE2E2' } };
     });
-  bold(ws1); ws1.autoFilter = 'A1:F1';
+  bold(ws1); ws1.autoFilter = { from: 'A1', to: { row: 1, column: ws1.columns.length } };
 
   const ws2 = wb.addWorksheet('Kurse');
   ws2.columns = [
     { header: 'Kurs', key: 'name', width: 24 }, { header: 'Teilnehmende', key: 'anzahl', width: 14 },
     { header: 'Min', key: 'min', width: 8 }, { header: 'Max', key: 'max', width: 8 },
     { header: 'Erstwahlen', key: 'erst', width: 12 }, { header: 'Zweitwahlen', key: 'zweit', width: 12 },
+    ...(res.stats.mitDritt ? [{ header: 'Drittwahlen', key: 'dritt', width: 12 }] : []),
     { header: 'Status', key: 'status', width: 20 }
   ];
   res.kurse.forEach((k) => ws2.addRow(k)); bold(ws2);
@@ -96,7 +99,7 @@ handle('export-xlsx', async (res, baseName) => {
   const ws4 = wb.addWorksheet('Konflikte');
   ws4.columns = [{ header: 'Art', width: 24 }, { header: 'Betrifft', width: 30 }, { header: 'Details', width: 70 }];
   const k = res.konflikte;
-  k.ohnePlatz.forEach((z) => ws4.addRow(['Ohne Platz', z.name, `${z.grund} (Wünsche: ${z.erstwunsch || '–'} / ${z.zweitwunsch || '–'})`]));
+  k.ohnePlatz.forEach((z) => ws4.addRow(['Ohne Platz', z.name, `${z.grund} (Wünsche: ${[z.erstwunsch, z.zweitwunsch, res.stats.mitDritt ? z.drittwunsch : null].filter((x) => x !== null).map((x) => x || '–').join(' / ')})`]));
   k.unterMin.forEach((u) => ws4.addRow(['Kurs unter Mindestgröße', u.kurs, `${u.anzahl} von mindestens ${u.min}; ${u.grund}`]));
   (k.ueberMax || []).forEach((u) => ws4.addRow(['Kurs über Höchstgröße', u.kurs, `${u.anzahl} statt höchstens ${u.max}; ${u.grund}`]));
   k.hinweise.forEach((h) => ws4.addRow(['Hinweis', '', h]));
@@ -105,16 +108,64 @@ handle('export-xlsx', async (res, baseName) => {
 
   if (res.losgruppen && res.losgruppen.length) {
     const ws5 = wb.addWorksheet('Losgruppen');
-    ws5.columns = [{ header: 'Erstwunsch → Zweitwunsch', width: 34 }, { header: 'Name', width: 30 },
+    ws5.columns = [{ header: res.stats.mitDritt ? 'Erst- → Zweit- → Drittwunsch' : 'Erstwunsch → Zweitwunsch', width: 40 }, { header: 'Name', width: 30 },
       { header: 'Aktuell', width: 24 }, { header: 'Bekommen', width: 14 }];
     res.losgruppen.forEach((g) => {
-      const head = ws5.addRow([`${g.erstwunsch} → ${g.zweitwunsch || '–'} (${g.schueler.length} SuS, ${g.erst}× Erstwunsch)`]);
+      const head = ws5.addRow([`${[g.erstwunsch, g.zweitwunsch, res.stats.mitDritt ? g.drittwunsch : null].filter((x) => x !== null).map((x) => x || '–').join(' → ')} (${g.schueler.length} SuS, ${g.erst}× Erstwunsch)`]);
       head.font = { bold: true }; head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF3FB' } };
       [...g.schueler].sort((a, b) => a.name.localeCompare(b.name, 'de'))
         .forEach((z) => ws5.addRow(['', z.name, z.kurs || 'ohne Platz', wunschText(z.wunsch)]));
     });
     bold(ws5);
   }
+
+  await wb.xlsx.writeFile(file);
+  return file;
+});
+
+// ---------- Excel BO-Tag ----------
+handle('export-bo-xlsx', async (res, baseName) => {
+  const file = await saveDialog('Als Excel speichern', `${baseName}.xlsx`, 'xlsx', 'Excel');
+  if (!file) return null;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'WPU-Zuordnung';
+  const bold = (ws) => { ws.getRow(1).font = { bold: true }; ws.views = [{ state: 'frozen', ySplit: 1 }]; };
+  const mark = (z, r) => (z.runden[r] ? (z.wunschInRunde[r] ? '' : ' (kein Wunsch)') : '');
+
+  const ws1 = wb.addWorksheet('Schülerplan');
+  ws1.columns = [{ header: 'Name', width: 30 }, { header: 'Runde 1', width: 28 }, { header: 'Runde 2', width: 28 },
+    { header: 'Runde 3', width: 28 }, { header: 'Wünsche erfüllt', width: 15 },
+    { header: 'Wunsch 1', width: 24 }, { header: 'Wunsch 2', width: 24 }, { header: 'Wunsch 3', width: 24 }];
+  [...res.schueler].sort((a, b) => a.name.localeCompare(b.name, 'de')).forEach((z) => {
+    const row = ws1.addRow([z.name, ...[0, 1, 2].map((r) => (z.runden[r] || '–') + mark(z, r)), `${z.treffer}/3`, ...z.wuensche]);
+    if (z.treffer < 2) row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE2E2' } };
+  });
+  bold(ws1); ws1.autoFilter = 'A1:H1';
+
+  const ws2 = wb.addWorksheet('Vorträge');
+  ws2.columns = [{ header: 'Vortrag', width: 30 }, { header: 'Referent/in', width: 24 }, { header: 'Raum', width: 10 },
+    { header: 'Max je Runde', width: 13 }, { header: 'Wahlen', width: 9 }, { header: 'Runden', width: 10 },
+    { header: 'Runde 1', width: 9 }, { header: 'Runde 2', width: 9 }, { header: 'Runde 3', width: 9 }];
+  res.vortraege.forEach((v) => ws2.addRow([v.titel, v.referent, v.raum, v.max, v.nachfrage, v.einmal ? 'nur 1' : '1–3',
+    ...v.teilnehmer.map((l, i) => (v.angeboten[i] ? l.length : '–'))]));
+  bold(ws2);
+
+  const ws3 = wb.addWorksheet('Teilnehmerlisten');
+  ws3.columns = [{ header: 'Vortrag / Runde', width: 40 }, { header: 'Name', width: 30 }];
+  res.vortraege.forEach((v) => [0, 1, 2].forEach((r) => {
+    if (!v.angeboten[r] || !v.teilnehmer[r].length) return;
+    const head = ws3.addRow([`${v.titel} – Runde ${r + 1} (${v.teilnehmer[r].length}/${v.max})${v.raum ? ' · ' + v.raum : ''}`]);
+    head.font = { bold: true }; head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF3FB' } };
+    v.teilnehmer[r].forEach((n) => ws3.addRow(['', n]));
+  }));
+  bold(ws3);
+
+  const ws4 = wb.addWorksheet('Probleme');
+  ws4.columns = [{ header: 'Art', width: 14 }, { header: 'Details', width: 90 }];
+  res.konflikte.probleme.forEach((x) => ws4.addRow(['Problem', x]));
+  res.schueler.filter((z) => z.treffer < 2).forEach((z) => ws4.addRow(['< 2 Wünsche', `${z.name}: ${z.runden.join(' / ')}`]));
+  res.konflikte.hinweise.forEach((x) => ws4.addRow(['Hinweis', x]));
+  bold(ws4);
 
   await wb.xlsx.writeFile(file);
   return file;
