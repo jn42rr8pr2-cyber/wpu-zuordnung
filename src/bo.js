@@ -217,6 +217,40 @@
   // Runden als Text: [1] → „Runde 1“, [1,2] → „Runde 1 und 2“, [1,3] → „Runde 1 und 3“, [1,2,3] → „alle Runden“
   const rundenText = (rr) => (rr.length === 3 ? 'alle Runden' : rr.length === 1 ? `Runde ${rr[0]}` : `Runde ${rr[0]} und ${rr[1]}`);
 
-  const api = { boAssign, rundenText };
+  // Manuelle Änderungen auf ein Ergebnis anwenden.
+  // manuell = { [idx]: { [runde0]: 'Titel' oder '' } }. Gibt ein neues Ergebnis zurück.
+  function boManuell(res, manuell) {
+    const key = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const titelVon = new Map(res.vortraege.map((v) => [key(v.titel), v.titel]));
+    const schueler = res.schueler.map((z) => {
+      const m = manuell[z.idx];
+      if (!m) return z;
+      const runden = z.runden.map((t, r) => (r in m ? (titelVon.get(key(m[r])) || '') : t));
+      const wk = z.wuensche.map(key);
+      const wunschInRunde = runden.map((t) => (t ? wk.indexOf(key(t)) + 1 : 0));
+      const treffer = new Set(runden.filter((t, r) => t && wunschInRunde[r]).map(key)).size;
+      return { ...z, runden, wunschInRunde, treffer, luecken: runden.filter((t) => !t).length,
+        manuell: [0, 1, 2].filter((r) => r in m) };
+    });
+    const probleme = res.konflikte.probleme.filter((x) => !/ statt höchstens | von 3 Vorträgen /.test(x));
+    const vortraege = res.vortraege.map((v) => {
+      const teilnehmer = ALLE.map((r) => schueler.filter((z) => key(z.runden[r]) === key(v.titel)).map((z) => z.name).sort((a, b) => a.localeCompare(b, 'de')));
+      const angeboten = ALLE.map((r) => v.angeboten[r] || teilnehmer[r].length > 0);
+      const runden = ALLE.filter((r) => angeboten[r]).map((r) => r + 1);
+      return { ...v, teilnehmer, angeboten, runden, rundenAnzahl: runden.length };
+    });
+    vortraege.forEach((v) => v.teilnehmer.forEach((l, r) => {
+      if (l.length > v.max) probleme.push(`${v.titel}, Runde ${r + 1}: ${l.length} statt höchstens ${v.max}.`);
+    }));
+    schueler.forEach((z) => {
+      if (z.luecken) probleme.push(`${z.name}: nur ${3 - z.luecken} von 3 Vorträgen${z.manuell ? ' (manuell)' : ' (zu wenig Plätze)'}.`);
+      const doppelt = z.runden.filter((t, i) => t && z.runden.findIndex((u) => key(u) === key(t)) !== i);
+      if (z.manuell && doppelt.length) probleme.push(`${z.name}: ${doppelt[0]} doppelt (manuell).`);
+    });
+    const stats = { n: schueler.length, treffer: [0, 1, 2, 3].map((k) => schueler.filter((z) => z.treffer === k).length) };
+    return { ...res, schueler, vortraege, stats, konflikte: { ...res.konflikte, probleme } };
+  }
+
+  const api = { boAssign, boManuell, rundenText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WpuBo = api;
 })(typeof window !== 'undefined' ? window : globalThis);

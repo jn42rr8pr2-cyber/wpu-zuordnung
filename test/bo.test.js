@@ -88,3 +88,25 @@ test('Kurze Vorträge dürfen auch in Runde 2 oder 3 liegen (gemeinsam Gewählte
   assert.notDeepStrictEqual(x.runden, y.runden);
   assert.equal(r.stats.treffer[3], 30);
 });
+
+test('Manuelle Änderung: Teilnehmer, Treffer und Probleme werden neu berechnet', () => {
+  const { boAssign, boManuell } = require('../src/bo');
+  const offers = ['A', 'B', 'C', 'D'].map((titel) => ({ titel, max: 2 }));
+  const studs = [['S1', 'A', 'B', 'C'], ['S2', 'A', 'B', 'C'], ['S3', 'B', 'C', 'D']]
+    .map(([name, w1, w2, w3], i) => ({ zeile: i + 2, name, w1, w2, w3 }));
+  const basis = boAssign(studs, offers);
+  const z = basis.schueler[0];
+  const r = boManuell(basis, { 0: { 0: 'D', 1: z.runden[0] === 'D' ? 'A' : z.runden[1] } });
+  const n = r.schueler[0];
+  assert.equal(n.runden[0], 'D');
+  assert.deepEqual(n.manuell, [0, 1]);
+  const d = r.vortraege.find((v) => v.titel === 'D');
+  assert.ok(d.teilnehmer[0].includes('S1'));
+  assert.ok(d.angeboten[0]);
+  assert.equal(r.stats.treffer.reduce((a, b) => a + b), 3);
+  // Überbelegung wird gemeldet
+  const voll = boManuell(basis, { 0: { 0: 'A' }, 1: { 0: 'A' }, 2: { 0: 'A' } });
+  assert.ok(voll.konflikte.probleme.some((x) => /A, Runde 1: 3 statt höchstens 2/.test(x)));
+  // Basis bleibt unverändert
+  assert.equal(basis.schueler[0].runden[0], z.runden[0]);
+});

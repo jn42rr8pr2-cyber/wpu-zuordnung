@@ -1,6 +1,6 @@
 // BO-Tag – Oberfläche (nutzt $, esc, toast, exportPdf, PDF_CSS aus app.js)
 const bo = {
-  file: '', students: [], warnings: [], result: null,
+  file: '', students: [], warnings: [], result: null, basis: null, manuell: {},
   angebote: JSON.parse(localStorage.getItem('bo-angebote') || '[]')
 };
 { const d = localStorage.getItem('bo-defmax'); if (d) $('boDefMax').value = d; }
@@ -37,18 +37,23 @@ function boCompute(sofort) {
   if (!sofort) { boTimer = setTimeout(() => boCompute(true), 250); return; }
   if (!bo.students.length) { boInfoSpalten(); return; }
   const offers = bo.angebote.map((a) => ({ ...a, max: boMax(a) }));
-  bo.result = WpuBo.boAssign(bo.students, offers);
-  bo.result.konflikte.hinweise = [...bo.warnings.map((w) => w.text), ...bo.result.konflikte.hinweise];
+  bo.basis = WpuBo.boAssign(bo.students, offers);
+  bo.basis.konflikte.hinweise = [...bo.warnings.map((w) => w.text), ...bo.basis.konflikte.hinweise];
+  boManuellAnwenden();
+}
+
+function boManuellAnwenden() {
+  bo.result = WpuBo.boManuell(bo.basis, bo.manuell);
   boRender();
 }
 
 window.boLoadCsv = ({ name, data }) => {
   const { students, warnings } = WpuCsv.parseStudents(data);
   if (!students.length) { toast('Keine Schüler/innen in der Datei gefunden.'); return; }
-  Object.assign(bo, { file: name, students, warnings });
+  Object.assign(bo, { file: name, students, warnings, manuell: {} });
   $('boFile').textContent = `${name} · ${students.length} Schüler/innen`;
   $('boLeer').hidden = true; $('boErgebnis').hidden = false;
-  $('boXlsx').disabled = $('boPdf').disabled = false;
+  $('boXlsx').disabled = $('boPdf').disabled = $('boRundenPdf').disabled = false;
   // Gewählte, aber noch nicht eingetragene Angebote ergänzen
   const da = new Set(bo.angebote.map((a) => String(a.titel).trim().toLowerCase()));
   const neu = [];
@@ -109,23 +114,42 @@ function boRenderPlan() {
   const q = $('boSearch').value.trim().toLowerCase();
   const rows = [...bo.result.schueler].sort((a, b) => a.name.localeCompare(b.name, 'de'))
     .filter((z) => !q || [z.name, ...z.runden, ...z.wuensche].join(' ').toLowerCase().includes(q));
+  const vs = bo.result.vortraege.filter((v) => v.max > 0);
+  const sel = (z, r) => `<select data-idx="${z.idx}" data-r="${r}"><option value="">–</option>` +
+    vs.map((v) => `<option value="${esc(v.titel)}"${v.titel === z.runden[r] ? ' selected' : ''}>${esc(v.titel)} (${v.teilnehmer[r].length}/${v.max}${v.angeboten[r] ? '' : ', nicht in Runde ' + (r + 1)})</option>`).join('') + `</select>`;
+  const anzahlMan = Object.keys(bo.manuell).length;
+  $('boManInfo').innerHTML = anzahlMan ? `${anzahlMan} manuell geändert · <button class="small-btn" id="boManReset">alle zurücksetzen</button>` : 'Vortrag in der Auswahl ändern, um ihn manuell festzulegen.';
   $('boPlan').innerHTML = `<tr><th>Name</th><th>Runde 1</th><th>Runde 2</th><th>Runde 3</th><th>Wünsche</th><th>Erfüllt</th></tr>` +
-    rows.map((z) => `<tr class="${z.treffer < 2 ? 'bad' : ''}"><td>${esc(z.name)}</td>
-      ${[0, 1, 2].map((r) => `<td>${esc(z.runden[r] || '–')}${wunschMark(z, r)}</td>`).join('')}
+    rows.map((z) => `<tr class="${z.treffer < 2 ? 'bad' : ''} ${z.manuell ? 'man' : ''}"><td>${esc(z.name)}${z.manuell ? ` <span class="tag">manuell</span> <button class="small-btn" data-auto="${z.idx}" title="Wieder automatisch zuordnen">auto</button>` : ''}</td>
+      ${[0, 1, 2].map((r) => `<td>${sel(z, r)}${wunschMark(z, r)}</td>`).join('')}
       <td class="muted small">${esc(z.wuensche.map((w) => w || '–').join(' / '))}</td><td>${z.treffer}/3</td></tr>`).join('');
 }
 
 // ---------- PDF ----------
-function boPdfHtml() {
-  const r = bo.result, s = r.stats, k = r.konflikte;
+// Eine Seite je Vortrag und Runde mit der Teilnehmerliste.
+function boRundenSeiten() {
   const datum = new Date().toLocaleDateString('de-DE');
   const seiten = [];
-  r.vortraege.forEach((v) => [0, 1, 2].forEach((rr) => {
+  bo.result.vortraege.forEach((v) => [0, 1, 2].forEach((rr) => {
     if (!v.angeboten[rr] || !v.teilnehmer[rr].length) return;
     seiten.push(`<div class="page"><h1>${esc(v.titel)} – Runde ${rr + 1}</h1>
       <div class="meta">${esc([v.referent, v.raum].filter(Boolean).join(' · '))}${v.referent || v.raum ? ' · ' : ''}${v.teilnehmer[rr].length} von ${v.max} Plätzen · BO-Tag, Stand ${datum}</div>
       <ol>${v.teilnehmer[rr].map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div>`);
   }));
+  return seiten;
+}
+
+function boRundenPdfHtml() {
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${PDF_CSS}</style></head><body>
+    <h1>BO-Tag – Vorträge je Runde</h1><div class="meta">${esc(bo.file)} · Stand ${new Date().toLocaleDateString('de-DE')}</div>
+    ${boRundenSeiten().join('')}
+  </body></html>`;
+}
+
+function boPdfHtml() {
+  const r = bo.result, s = r.stats, k = r.konflikte;
+  const datum = new Date().toLocaleDateString('de-DE');
+  const seiten = boRundenSeiten();
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>${PDF_CSS}</style></head><body>
     <h1>BO-Tag – Vortragszuteilung</h1><div class="meta">${esc(bo.file)} · Stand ${datum}</div>
     <p>${s.n} Schüler/innen · 3 Wünsche: ${s.treffer[3]} · 2 Wünsche: ${s.treffer[2]} · 1 Wunsch: ${s.treffer[1]} · kein Wunsch: ${s.treffer[0]}</p>
@@ -205,11 +229,26 @@ document.querySelectorAll('.bo-tabs button').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('.botab').forEach((t) => (t.hidden = t.id !== 'botab-' + b.dataset.botab));
 }));
 $('boSearch').addEventListener('input', boRenderPlan);
+$('boPlan').addEventListener('change', (e) => {
+  const el = e.target; if (el.dataset.idx == null) return;
+  const m = bo.manuell[el.dataset.idx] || (bo.manuell[el.dataset.idx] = {});
+  m[el.dataset.r] = el.value;
+  boManuellAnwenden();
+});
+$('boPlan').addEventListener('click', (e) => {
+  const i = e.target.dataset && e.target.dataset.auto; if (i == null) return;
+  delete bo.manuell[i]; boManuellAnwenden();
+});
+$('boManInfo').addEventListener('click', (e) => {
+  if (e.target.id !== 'boManReset') return;
+  bo.manuell = {}; boManuellAnwenden();
+});
 $('boXlsx').onclick = async () => {
   try { const f = await window.api.call('export-bo-xlsx', bo.result, boBaseName()); if (f) toast('Gespeichert: ' + f); }
   catch (e) { toast('Fehler: ' + e.message); }
 };
 $('boPdf').onclick = () => exportPdf(boPdfHtml(), boBaseName());
+$('boRundenPdf').onclick = () => exportPdf(boRundenPdfHtml(), boBaseName() + ' Vorträge je Runde');
 $('boZettel').onclick = () => {
   if (!bo.angebote.some((a) => String(a.titel || '').trim())) { toast('Bitte zuerst Angebote eintragen.'); return; }
   exportPdf(boWahlzettelHtml(), 'Wahlzettel BO-Tag');
