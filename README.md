@@ -9,6 +9,7 @@ Desktop-Programm (Windows und Mac) zum Zuordnen von Schülerinnen und Schülern.
 ## Dateiformate
 - **CSV** (`;`, `,` oder Tab; UTF-8 oder Windows-1252): `Name; Wunsch 1; Wunsch 2; Wunsch 3`, Kopfzeile optional.
 - **Excel (xlsx)**, auch direkt der **itslearning-Umfrage-Export**: Blatt „Antworten“ mit `Name`, `Übermittelt`, `Q1: …`, `Q2: …`, `Q3: …`. Die Spalte „Übermittelt“ wird ignoriert, Q1–Q3 sind Erst- bis Drittwunsch.
+- **PDF einer itslearning-Umfrage** („Umfrageergebnisse von …“, Tabelle Antwort | Anzahl | Teilnehmer). Eine Umfrage = eine Frage, daher je Wunsch eine PDF: mehrere PDFs gleichzeitig auswählen oder hineinziehen. Reihenfolge: „Erst-/Zweit-/Drittwunsch“ bzw. „Wunsch 1/2/3“ in Frage, Titel oder Dateiname, sonst alphabetisch nach Dateiname. Umgebrochene Namen werden anhand der Spalte „Anzahl“ wieder zusammengesetzt (`src/pdfumfrage.js`).
 - Gilt für alle Reiter, auch für die Angebotsliste beim BO-Tag.
 
 ## Neuen Reiter anlegen
