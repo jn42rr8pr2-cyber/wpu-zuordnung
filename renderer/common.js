@@ -23,16 +23,21 @@ async function exportPdf(html, name) {
 // Datei mit Wahlen öffnen (CSV, Excel oder itslearning-PDF). Liefert { name, data } – data ist Text oder Bytes.
 async function dateiOeffnen() {
   const f = await window.api.call('csv-open');
-  if (f && f.hinweis) setTimeout(() => toast(f.hinweis), 1500);
-  return f ? { name: f.name, data: f.text != null ? f.text : f.bytes } : null;
+  if (f) pdfHinweisToast(f);
+  return f ? { name: f.name, data: f.text != null ? f.text : f.bytes, hinweise: [f.hinweis, ...(f.hinweise || [])].filter(Boolean) } : null;
+}
+function pdfHinweisToast(f) {
+  const n = (f.hinweise || []).length;
+  const t = [f.hinweis, n ? `${n} Name(n) bitte prüfen – siehe Hinweise.` : ''].filter(Boolean).join(' · ');
+  if (t) setTimeout(() => toast(t), 1500);
 }
 // Mehrere PDFs (Wunsch 1, 2, 3) per Drag & Drop
 async function pdfsAusDrop(files) {
   const dateien = [];
   for (const f of files) dateien.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
   const r = await window.api.call('pdf-text', dateien);
-  if (r.hinweis) setTimeout(() => toast(r.hinweis), 1500);
-  return { name: r.name, data: r.text };
+  pdfHinweisToast(r);
+  return { name: r.name, data: r.text, hinweise: [r.hinweis, ...(r.hinweise || [])].filter(Boolean) };
 }
 async function dateiAusDrop(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());

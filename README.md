@@ -56,3 +56,11 @@ npm start
 
 ## Installer bauen
 GitHub → Actions → „Installer bauen“ → *Run workflow*. Danach liegt die `.exe` unter *Releases* bzw. *Artifacts*. Die App ist nicht signiert (Windows: SmartScreen → *Weitere Informationen* → *Trotzdem ausführen*).
+
+## Sicherheit und Datenschutz
+- Eingelesene Dateien: höchstens 20 MB; Excel zusätzlich begrenzt (Anzahl/Größe der ZIP-Einträge, Schutz vor Zip-Bomben), PDF höchstens 50 Seiten. PDF-Leser: pdfjs-dist 6 ohne Skriptausführung.
+- Aus PDFs zusammengesetzte Namen (Zeilenumbruch) und Abweichungen zur Spalte „Anzahl“ erscheinen unter „Hinweise“ zur Kontrolle.
+- Gespeichert werden nur Einstellungen (Min/Max, Reiter) und die BO-Angebote – keine Schülerdaten.
+- Exporte (Excel/PDF mit Klarnamen) landen dort, wo man sie im Speichern-Dialog ablegt; Vorschlag ist „Dokumente“. Liegt dieser Ordner in einer Cloud (OneDrive/iCloud), bitte bewusst einen lokalen Ordner wählen.
+- Releases enthalten `SHA256-Windows.txt` / `SHA256-macOS.txt` mit Prüfsummen. GitHub-Actions sind auf feste Commits gepinnt.
+- `exceljs` wird nur zum Schreiben der Excel-Exporte genutzt; die `npm audit`-Meldungen dazu (unzipper, uuid, glob) betreffen das Entpacken bzw. Funktionen, die die App nicht verwendet.

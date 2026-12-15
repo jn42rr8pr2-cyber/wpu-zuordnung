@@ -44,3 +44,14 @@ test('Normale Excel-Datei (gemeinsame Texte, Zahlen)', async () => {
   const st = parseStudents(await xlsxAlsCsv(buf)).students;
   assert.deepStrictEqual(st.map((s) => [s.name, s.w1, s.w2]), [['Anna; A.', 'Latein', 'Französisch'], ['Ben', 'Französisch', '42']]);
 });
+
+test('Zip-Bombe / riesige Einträge werden abgelehnt', async () => {
+  const { leseXlsx } = require('../src/xlsx');
+  const zip = new JSZip();
+  zip.file('xl/workbook.xml', '<workbook/>');
+  zip.file('xl/worksheets/sheet1.xml', 'A'.repeat(60e6)); // packt sich auf wenige KB
+  const buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  assert.ok(buf.length < 1e6);
+  await assert.rejects(() => leseXlsx(buf), /zu groß/);
+  await assert.rejects(() => leseXlsx(Buffer.alloc(21e6)), /zu groß/);
+});
