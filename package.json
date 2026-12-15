@@ -1,6 +1,6 @@
 {
   "name": "wpu-zuordnung",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Schüler_innen Zuordnung: WPU, Lütjenburg-Tag, BO-Tag, Vorlese-Tag, Sprachenwahl",
   "main": "main.js",
   "scripts": {
@@ -22,7 +22,8 @@
       "preload.js",
       "src/**",
       "renderer/**",
-      "node_modules/**"
+      "node_modules/**",
+      "!node_modules/@napi-rs/**"
     ],
     "mac": {
       "target": [

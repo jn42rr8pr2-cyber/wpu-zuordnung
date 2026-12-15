@@ -4,7 +4,15 @@
 const path = require('path');
 
 let pdfjsPromise;
-const pdfjs = () => (pdfjsPromise ||= import('pdfjs-dist/legacy/build/pdf.mjs'));
+// pdfjs braucht beim Laden ein DOMMatrix-Objekt (nur fürs Zeichnen). Für reinen Text reicht ein
+// einfacher Ersatz; so entfällt die native Zusatzbibliothek @napi-rs/canvas (stört den Mac-Build).
+function domMatrixErsatz() {
+  if (globalThis.DOMMatrix) return;
+  globalThis.DOMMatrix = class DOMMatrix {
+    constructor(m) { [this.a, this.b, this.c, this.d, this.e, this.f] = Array.isArray(m) && m.length >= 6 ? m : [1, 0, 0, 1, 0, 0]; }
+  };
+}
+const pdfjs = () => (pdfjsPromise ||= (domMatrixErsatz(), import('pdfjs-dist/legacy/build/pdf.mjs')));
 
 // Textstücke der PDF: [{ seite, x, y, x2, text }]
 async function textStuecke(buffer) {
