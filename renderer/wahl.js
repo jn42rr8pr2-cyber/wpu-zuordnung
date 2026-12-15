@@ -68,8 +68,9 @@ function wahlReiter(cfg) {
   const mitDritt = () => st.result && st.result.stats.mitDritt;
   const wuensche = (z) => [z.erstwunsch, z.zweitwunsch, mitDritt() ? z.drittwunsch : null].filter((x) => x !== null).map((x) => x || '–').join(' / ');
 
-  function laden({ name, data }) {
+  function laden({ name, data, hinweise }) {
     let { students, warnings } = WpuCsv.parseStudents(data);
+    warnings = [...(hinweise || []).map((text) => ({ text })), ...warnings];
     if (!students.length) { toast('Keine Schüler/innen in der Datei gefunden.'); return; }
     if (cfg.normalisiere) ({ students, warnings } = cfg.normalisiere(students, warnings));
     Object.assign(st, { file: name, students, warnings, courseOverrides: {}, fixed: {}, losKey: '' });

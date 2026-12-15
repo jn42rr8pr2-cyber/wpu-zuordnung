@@ -14,12 +14,25 @@ const attr = (s, name) => { const m = s.match(new RegExp(`\\b${name}="([^"]*)"`)
 // Pfad aus einer Beziehung auflösen (absolut "/xl/…" oder relativ zu xl/)
 const pfad = (target) => (target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, ''));
 
+// Grenzen gegen präparierte Dateien (Zip-Bombe, riesige Tabellen); itslearning-Exporte sind winzig.
+const GRENZEN = { datei: 20e6, eintraege: 2000, entpacktGesamt: 200e6, entpacktDatei: 50e6 };
+const zuGross = () => new Error('Die Excel-Datei ist zu groß oder ungewöhnlich aufgebaut und wird nicht gelesen.');
+
 async function leseXlsx(buffer) {
+  if (buffer.length > GRENZEN.datei) throw zuGross();
   let zip;
   try { zip = await JSZip.loadAsync(buffer); } catch { throw new Error('Die Excel-Datei konnte nicht gelesen werden (kein gültiges xlsx).'); }
-  const datei = (p) => {
+  const eintraege = Object.values(zip.files);
+  const groesse = (f) => (f._data && Number.isFinite(f._data.uncompressedSize) ? f._data.uncompressedSize : 0);
+  if (eintraege.length > GRENZEN.eintraege || eintraege.some((f) => groesse(f) > GRENZEN.entpacktDatei) ||
+    eintraege.reduce((s, f) => s + groesse(f), 0) > GRENZEN.entpacktGesamt) throw zuGross();
+  const datei = async (p) => {
     const f = zip.file(p) || zip.file(Object.keys(zip.files).find((k) => k.toLowerCase() === p.toLowerCase()) || '');
-    return f ? f.async('string') : Promise.resolve(null);
+    if (!f) return null;
+    if (groesse(f) > GRENZEN.entpacktDatei) throw zuGross();
+    const text = await f.async('string');
+    if (text.length > GRENZEN.entpacktDatei) throw zuGross(); // falls die Größenangabe im ZIP gelogen war
+    return text;
   };
   const wb = await datei('xl/workbook.xml');
   if (!wb) throw new Error('Keine gültige Excel-Datei (xlsx).');
@@ -75,4 +88,4 @@ async function xlsxTabelle(buffer) {
 const csv = (rows) => rows.map((r) => r.map((c) => (/[;"\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(';')).join('\n');
 async function xlsxAlsCsv(buffer) { return csv(await xlsxTabelle(buffer)); }
 
-module.exports = { leseXlsx, xlsxTabelle, xlsxAlsCsv };
+module.exports = { leseXlsx, xlsxTabelle, xlsxAlsCsv, GRENZEN };

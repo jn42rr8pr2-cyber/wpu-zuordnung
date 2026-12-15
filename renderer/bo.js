@@ -47,8 +47,9 @@ function boManuellAnwenden() {
   boRender();
 }
 
-window.boLoadCsv = ({ name, data }) => {
-  const { students, warnings } = WpuCsv.parseStudents(data);
+window.boLoadCsv = ({ name, data, hinweise }) => {
+  let { students, warnings } = WpuCsv.parseStudents(data);
+  warnings = [...(hinweise || []).map((text) => ({ text })), ...warnings];
   if (!students.length) { toast('Keine Schüler/innen in der Datei gefunden.'); return; }
   Object.assign(bo, { file: name, students, warnings, manuell: {} });
   $('boFile').textContent = `${name} · ${students.length} Schüler/innen`;

@@ -3,6 +3,9 @@
 // Lange Namen werden in der PDF umgebrochen; die Spalte „Anzahl“ verrät, wie viele Namen es sind.
 const path = require('path');
 
+// Grenzen gegen präparierte Dateien (itslearning-Umfragen sind klein)
+const MAX_BYTES = 20e6, MAX_SEITEN = 50;
+
 let pdfjsPromise;
 // pdfjs braucht beim Laden ein DOMMatrix-Objekt (nur fürs Zeichnen). Für reinen Text reicht ein
 // einfacher Ersatz; so entfällt die native Zusatzbibliothek @napi-rs/canvas (stört den Mac-Build).
@@ -19,11 +22,15 @@ async function textStuecke(buffer) {
   const lib = await pdfjs();
   // pdfjs verlangt einen Schrägstrich am Ende (unter Windows sonst Backslash → Fehler)
   const fonts = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts').replace(/\\/g, '/') + '/';
+  if (buffer.length > MAX_BYTES) throw new Error(`Die PDF ist zu groß (höchstens ${MAX_BYTES / 1e6} MB).`);
+  const task = lib.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false, disableFontFace: true,
+    enableXfa: false, standardFontDataUrl: fonts, verbosity: 0 });
   let doc;
-  try {
-    doc = await lib.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false, disableFontFace: true,
-      standardFontDataUrl: fonts, verbosity: 0 }).promise;
-  } catch (e) { throw new Error('Die PDF konnte nicht gelesen werden' + (e && e.message ? ` (${e.message})` : '') + '.'); }
+  try { doc = await task.promise; } catch (e) {
+    await task.destroy().catch(() => {});
+    throw new Error('Die PDF konnte nicht gelesen werden' + (e && e.message ? ` (${e.message})` : '') + '.');
+  }
+  if (doc.numPages > MAX_SEITEN) { await task.destroy(); throw new Error(`Die PDF hat zu viele Seiten (höchstens ${MAX_SEITEN}).`); }
   const out = [];
   for (let p = 1; p <= doc.numPages; p++) {
     const tc = await (await doc.getPage(p)).getTextContent();
@@ -32,7 +39,7 @@ async function textStuecke(buffer) {
       if (text) out.push({ seite: p, x: it.transform[4], y: it.transform[5], x2: it.transform[4] + it.width, text });
     });
   }
-  await doc.destroy();
+  await task.destroy();
   return out;
 }
 
@@ -116,6 +123,13 @@ async function leseUmfragePdf(buffer) {
   const breiteMax = Math.max(...roh.flatMap((r) => r.namen.map((n) => n.breite)), 1);
   umfrage.antworten = roh.map((r) => ({ antwort: r.antwort.trim(), anzahl: r.anzahl,
     namen: namenZusammensetzen(r.namen, r.anzahl, breiteMax) }));
+  // Kontrolle: Namen, die aus mehreren Zeilen zusammengesetzt wurden, und Abweichungen von „Anzahl“
+  umfrage.zusammengesetzt = umfrage.antworten.flatMap((a, k) => {
+    const zeilenText = new Set(roh[k].namen.map((n) => n.text));
+    return a.namen.filter((n) => !zeilenText.has(n));
+  });
+  umfrage.abweichungen = umfrage.antworten.filter((a) => a.anzahl && a.namen.length !== a.anzahl)
+    .map((a) => `„${a.antwort}“: ${a.namen.length} Namen gelesen, laut PDF ${a.anzahl}.`);
   return umfrage;
 }
 
@@ -134,6 +148,10 @@ function umfragenAlsCsv(dateien) {
   const sortiert = [...dateien].sort((a, b) =>
     (wunschNummer(a.umfrage, a.name) || 9) - (wunschNummer(b.umfrage, b.name) || 9) || a.name.localeCompare(b.name, 'de', { numeric: true }));
   const personen = new Map(); const hinweise = [];
+  sortiert.forEach((d) => {
+    (d.umfrage.abweichungen || []).forEach((x) => hinweise.push(`${d.name}: ${x} Bitte prüfen.`));
+    (d.umfrage.zusammengesetzt || []).forEach((n) => hinweise.push(`${d.name}: Name über mehrere Zeilen zusammengesetzt – bitte prüfen: ${n}`));
+  });
   sortiert.forEach((d, k) => d.umfrage.antworten.forEach((a) => a.namen.forEach((n) => {
     if (!personen.has(n)) personen.set(n, []);
     const w = personen.get(n);

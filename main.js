@@ -50,6 +50,7 @@ handle('csv-open', async () => {
   });
   if (r.canceled || !r.filePaths[0]) return null;
   const pdfs = r.filePaths.filter((f) => /\.pdf$/i.test(f));
+  r.filePaths.forEach(groesseOk);
   if (pdfs.length) return pdfAlsCsv(pdfs.map((f) => ({ name: path.basename(f), bytes: fs.readFileSync(f) })));
   const f = r.filePaths[0];
   const buf = fs.readFileSync(f);
@@ -58,8 +59,17 @@ handle('csv-open', async () => {
   return { name: path.basename(f), bytes: new Uint8Array(buf) };
 });
 
+// Grenze für eingelesene Dateien (Schutz vor präparierten, riesigen Dateien)
+const MAX_DATEI = 20e6;
+function groesseOk(f) {
+  if (fs.statSync(f).size > MAX_DATEI) throw new Error(`${path.basename(f)} ist zu groß (höchstens ${MAX_DATEI / 1e6} MB).`);
+}
+
 // Excel-Datei per Drag & Drop: Inhalt kommt aus der Oberfläche
-handle('xlsx-text', async (bytes) => xlsxAlsCsv(Buffer.from(bytes)));
+handle('xlsx-text', async (bytes) => {
+  if (!bytes || bytes.length > MAX_DATEI) throw new Error(`Die Datei ist zu groß (höchstens ${MAX_DATEI / 1e6} MB).`);
+  return xlsxAlsCsv(Buffer.from(bytes));
+});
 
 // itslearning-Umfragen als PDF (eine PDF je Frage) → CSV-Text
 async function pdfAlsCsv(dateien) {
@@ -68,16 +78,17 @@ async function pdfAlsCsv(dateien) {
   const c = umfragenAlsCsv(gelesen);
   const name = c.reihenfolge.length > 1 ? c.reihenfolge.join(' + ') : c.reihenfolge[0];
   const hinweis = c.reihenfolge.length > 1 ? 'Reihenfolge der Wünsche: ' + c.reihenfolge.map((n, i) => `${i + 1}. ${n}`).join(', ') : '';
-  return { name, text: c.text, hinweis: [hinweis, ...c.hinweise].filter(Boolean).join(' · ') };
+  return { name, text: c.text, hinweis, hinweise: c.hinweise };
 }
 handle('pdf-text', async (dateien) => {
   if (!Array.isArray(dateien) || !dateien.length) throw new Error('Keine PDF übergeben.');
+  if (dateien.some((d) => !d || !d.bytes || d.bytes.length > MAX_DATEI)) throw new Error(`Eine PDF ist zu groß (höchstens ${MAX_DATEI / 1e6} MB).`);
   return pdfAlsCsv(dateien.map((d) => ({ name: String(d.name), bytes: Buffer.from(d.bytes) })));
 });
 
 async function saveDialog(title, defaultName, ext, label) {
   const r = await dialog.showSaveDialog(win, {
-    title, defaultPath: path.join(app.getPath('documents'), defaultName),
+    title, defaultPath: path.join(app.getPath('downloads'), defaultName),
     filters: [{ name: label, extensions: [ext] }]
   });
   return r.canceled ? null : r.filePath;
@@ -202,7 +213,7 @@ handle('export-bo-xlsx', async (res, baseName) => {
 handle('export-pdf', async (html, baseName) => {
   const file = await saveDialog('Als PDF speichern', `${baseName}.pdf`, 'pdf', 'PDF');
   if (!file) return null;
-  const pw = new BrowserWindow({ show: false, webPreferences: { javascript: false } });
+  const pw = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false } });
   try {
     await pw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     const pdf = await pw.webContents.printToPDF({
