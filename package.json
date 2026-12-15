@@ -1,6 +1,6 @@
 {
   "name": "wpu-zuordnung",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Schüler_innen Zuordnung: WPU, Lütjenburg-Tag, BO-Tag, Vorlese-Tag, Sprachenwahl",
   "main": "main.js",
   "scripts": {
@@ -58,7 +58,8 @@
   },
   "dependencies": {
     "exceljs": "^4.4.0",
-    "jszip": "^3.10.2"
+    "jszip": "^3.10.2",
+    "pdfjs-dist": "^5.7.284"
   },
   "devDependencies": {
     "electron": "^45.7.0",

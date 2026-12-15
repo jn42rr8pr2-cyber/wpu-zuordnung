@@ -24,7 +24,7 @@ function wahlReiter(cfg) {
   leer.className = `drop mode-${cfg.id}`;
   leer.innerHTML = `<div>
     <h2>${esc(cfg.titel)}: Datei hierher ziehen oder „Datei öffnen“ klicken</h2>
-    <p>CSV oder Excel (auch der Export einer itslearning-Umfrage). Spalten: <code>${esc(cfg.spalten || 'Name; Erstwunsch; Zweitwunsch; Drittwunsch')}</code>${cfg.spaltenHinweis ? ' – ' + esc(cfg.spaltenHinweis) : ' (Drittwunsch optional)'}.</p>
+    <p>CSV, Excel oder itslearning-Umfrage (Excel-Export oder PDF; bei PDFs je Wunsch eine Datei, mehrere auf einmal auswählen oder hierher ziehen). Spalten: <code>${esc(cfg.spalten || 'Name; Erstwunsch; Zweitwunsch; Drittwunsch')}</code>${cfg.spaltenHinweis ? ' – ' + esc(cfg.spaltenHinweis) : ' (Drittwunsch optional)'}.</p>
     <p class="muted">${esc(cfg.ziel || `Ziel: Jede/r bekommt einen Wunsch (Drittwunsch nur als Ausweg), die ${Ks} erreichen ihre Mindestgröße, und möglichst viele bekommen den Erstwunsch.`)}</p>
   </div>`;
 

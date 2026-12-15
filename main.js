@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const ExcelJS = require('exceljs');
 const { xlsxAlsCsv } = require('./src/xlsx');
+const { leseUmfragePdf, umfragenAlsCsv } = require('./src/pdfumfrage');
 
 let win;
 function createWindow() {
@@ -43,10 +44,13 @@ const handle = (name, fn) => ipcMain.handle(name, async (e, ...args) => {
 
 handle('csv-open', async () => {
   const r = await dialog.showOpenDialog(win, {
-    title: 'Datei mit Wahlen öffnen (CSV oder Excel)', properties: ['openFile'],
-    filters: [{ name: 'CSV oder Excel', extensions: ['csv', 'txt', 'xlsx'] }]
+    title: 'Datei mit Wahlen öffnen (CSV, Excel oder itslearning-PDF; mehrere PDFs = Wunsch 1, 2, 3)',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'CSV, Excel oder PDF', extensions: ['csv', 'txt', 'xlsx', 'pdf'] }]
   });
   if (r.canceled || !r.filePaths[0]) return null;
+  const pdfs = r.filePaths.filter((f) => /\.pdf$/i.test(f));
+  if (pdfs.length) return pdfAlsCsv(pdfs.map((f) => ({ name: path.basename(f), bytes: fs.readFileSync(f) })));
   const f = r.filePaths[0];
   const buf = fs.readFileSync(f);
   // Excel (auch itslearning-Export) wird hier in CSV-Text umgewandelt
@@ -56,6 +60,20 @@ handle('csv-open', async () => {
 
 // Excel-Datei per Drag & Drop: Inhalt kommt aus der Oberfläche
 handle('xlsx-text', async (bytes) => xlsxAlsCsv(Buffer.from(bytes)));
+
+// itslearning-Umfragen als PDF (eine PDF je Frage) → CSV-Text
+async function pdfAlsCsv(dateien) {
+  const gelesen = [];
+  for (const d of dateien.slice(0, 5)) gelesen.push({ name: d.name, umfrage: await leseUmfragePdf(d.bytes) });
+  const c = umfragenAlsCsv(gelesen);
+  const name = c.reihenfolge.length > 1 ? c.reihenfolge.join(' + ') : c.reihenfolge[0];
+  const hinweis = c.reihenfolge.length > 1 ? 'Reihenfolge der Wünsche: ' + c.reihenfolge.map((n, i) => `${i + 1}. ${n}`).join(', ') : '';
+  return { name, text: c.text, hinweis: [hinweis, ...c.hinweise].filter(Boolean).join(' · ') };
+}
+handle('pdf-text', async (dateien) => {
+  if (!Array.isArray(dateien) || !dateien.length) throw new Error('Keine PDF übergeben.');
+  return pdfAlsCsv(dateien.map((d) => ({ name: String(d.name), bytes: Buffer.from(d.bytes) })));
+});
 
 async function saveDialog(title, defaultName, ext, label) {
   const r = await dialog.showSaveDialog(win, {

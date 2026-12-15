@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const ERLAUBT = new Set([
   'csv-open',
   'xlsx-text',
+  'pdf-text',
   'export-xlsx',
   'export-bo-xlsx',
   'export-pdf',
