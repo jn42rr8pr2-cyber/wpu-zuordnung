@@ -9,12 +9,13 @@ const pdfjs = () => (pdfjsPromise ||= import('pdfjs-dist/legacy/build/pdf.mjs'))
 // Textstücke der PDF: [{ seite, x, y, x2, text }]
 async function textStuecke(buffer) {
   const lib = await pdfjs();
-  const fonts = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts') + path.sep;
+  // pdfjs verlangt einen Schrägstrich am Ende (unter Windows sonst Backslash → Fehler)
+  const fonts = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts').replace(/\\/g, '/') + '/';
   let doc;
   try {
     doc = await lib.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false, disableFontFace: true,
       standardFontDataUrl: fonts, verbosity: 0 }).promise;
-  } catch { throw new Error('Die PDF konnte nicht gelesen werden.'); }
+  } catch (e) { throw new Error('Die PDF konnte nicht gelesen werden' + (e && e.message ? ` (${e.message})` : '') + '.'); }
   const out = [];
   for (let p = 1; p <= doc.numPages; p++) {
     const tc = await (await doc.getPage(p)).getTextContent();
