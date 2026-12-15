@@ -88,7 +88,7 @@ handle('pdf-text', async (dateien) => {
 
 async function saveDialog(title, defaultName, ext, label) {
   const r = await dialog.showSaveDialog(win, {
-    title, defaultPath: path.join(app.getPath('documents'), defaultName),
+    title, defaultPath: path.join(app.getPath('downloads'), defaultName),
     filters: [{ name: label, extensions: [ext] }]
   });
   return r.canceled ? null : r.filePath;
