@@ -5,7 +5,7 @@ const marker = (z) => (z.wunsch === 2 ? ' <span class="w2">(2. Wunsch)</span>' :
 
 function wahlReiter(cfg) {
   const K = cfg.kursWort || 'Kurs', Ks = cfg.kursWortPlural || 'Kurse';
-  const st = { file: '', students: [], warnings: [], courseOverrides: {}, fixed: {}, losKey: '', result: null };
+  const st = { file: '', students: [], warnings: [], courseOverrides: {}, fixed: {}, losKey: '', result: null, tippOk: [] };
 
   // ---------- Oberfläche anlegen ----------
   const bar = document.createElement('span');
@@ -16,6 +16,7 @@ function wahlReiter(cfg) {
     <div class="spacer"></div>
     <label>Mindestgröße <input data-el="defMin" type="number" min="0" value="${cfg.min ?? 6}"></label>
     <label>Höchstgröße <input data-el="defMax" type="number" min="1" value="${cfg.max ?? 30}"></label>
+    <button data-el="stand" disabled>Stand speichern</button>
     <button data-el="xlsx" disabled>Excel exportieren</button>
     <button data-el="pdf" disabled>PDF exportieren</button>`;
   document.querySelector('header').appendChild(bar);
@@ -65,19 +66,39 @@ function wahlReiter(cfg) {
   if (saved.min != null) q('defMin').value = saved.min;
   if (saved.max != null) q('defMax').value = saved.max;
 
+  let tipps = [];
   const mitDritt = () => st.result && st.result.stats.mitDritt;
   const wuensche = (z) => [z.erstwunsch, z.zweitwunsch, mitDritt() ? z.drittwunsch : null].filter((x) => x !== null).map((x) => x || '–').join(' / ');
 
-  function laden({ name, data, hinweise }) {
+  async function laden({ name, data, hinweise }) {
     let { students, warnings } = WpuCsv.parseStudents(data);
     warnings = [...(hinweise || []).map((text) => ({ text })), ...warnings];
     if (!students.length) { toast('Keine Schüler/innen in der Datei gefunden.'); return; }
+    students = await dublettenKlaeren(students);
+    if (!students) return;
     if (cfg.normalisiere) ({ students, warnings } = cfg.normalisiere(students, warnings));
-    Object.assign(st, { file: name, students, warnings, courseOverrides: {}, fixed: {}, losKey: '' });
-    q('fileName').textContent = `${name} · ${students.length} Schüler/innen`;
+    uebernehmen({ file: name, students, warnings, courseOverrides: {}, fixed: {}, tippOk: [] });
+  }
+
+  function uebernehmen(neu) {
+    Object.assign(st, neu, { losKey: '' });
+    q('fileName').textContent = `${st.file} · ${st.students.length} Schüler/innen`;
     leer.hidden = true; main.hidden = false;
-    q('xlsx').disabled = q('pdf').disabled = false;
+    q('stand').disabled = q('xlsx').disabled = q('pdf').disabled = false;
     compute();
+  }
+
+  // Gespeicherten Stand laden: gleiche Wahlen, Größen und manuelle Änderungen, dann neu berechnen
+  function standLaden(s) {
+    const d = s.daten;
+    q('defMin').value = d.min; q('defMax').value = d.max;
+    standardMerken();
+    uebernehmen({ file: d.file, students: d.students, warnings: d.warnings, courseOverrides: d.courseOverrides, fixed: d.fixed, tippOk: d.tippOk });
+    const anders = st.result.zuordnung.filter((z, i) => z.kurs !== d.ergebnis[i]);
+    if (anders.length) {
+      st.warnings = [...st.warnings, { text: `Neu berechnet weichen ${anders.length} Zuordnungen vom gespeicherten Stand ab: ${anders.map((z) => z.name).join(', ')}.` }];
+      compute();
+    }
   }
 
   function settings() {
@@ -122,6 +143,8 @@ function wahlReiter(cfg) {
 
     let h = '';
     if (!k.ohnePlatz.length && !k.unterMin.length && !k.ueberMax.length) h += `<div class="ok-box">Alle haben einen ihrer Wünsche bekommen, alle ${esc(Ks)} erreichen die Mindestgröße.</div>`;
+    tipps = WpuTipp.vorschlaege(r.kurse.map((c) => ({ name: c.name, anzahl: c.erst + c.zweit + c.dritt })), st.tippOk);
+    h += tippfehlerHtml(tipps);
     h += losgruppenHtml(r);
     if (k.ohnePlatz.length) h += `<h2>Ohne Platz (${k.ohnePlatz.length})</h2>` + k.ohnePlatz.map((z) =>
       `<div class="konflikt"><b>${esc(z.name)}</b> – ${esc(z.grund)}. Wünsche: ${esc(wuensche(z))}</div>`).join('');
@@ -141,6 +164,16 @@ function wahlReiter(cfg) {
       `<div class="liste"><b>${esc(c.name)}</b> <span class="muted">(${c.anzahl})</span><ol>${teilnehmer(c.name).map((z) =>
         `<li>${esc(z.name)}${marker(z)}</li>`).join('')}</ol></div>`).join('') + `</div>`;
     renderAlle();
+  }
+
+  function tippEntscheiden({ von, nach, anzahl }, zusammenlegen) {
+    if (zusammenlegen) {
+      st.students = wahlUmbenennen(st.students, von, nach);
+      for (const i of Object.keys(st.fixed)) if (WpuTipp.gleich(st.fixed[i], von)) st.fixed[i] = nach;
+      delete st.courseOverrides[von];
+      st.warnings = [...st.warnings, { text: `„${von}“ wurde mit „${nach}“ zusammengelegt (${anzahl}× gewählt).` }];
+    } else st.tippOk = [...st.tippOk, WpuTipp.paar(von, nach)];
+    compute();
   }
 
   function kursSelect(z) {
@@ -220,12 +253,19 @@ function wahlReiter(cfg) {
 
   // ---------- Ereignisse ----------
   q('open').onclick = async () => {
-    try { const f = await dateiOeffnen(); if (f) laden(f); }
+    try { const f = await dateiOeffnen(); if (f) await dateiUebernehmen(f, laden); }
     catch (e) { toast('Fehler: ' + e.message); }
   };
   dropZiele[cfg.id] = laden;
+  standZiele[cfg.id] = standLaden;
+  q('stand').onclick = () => {
+    const { min, max } = settings();
+    standSpeichern(cfg.id, { file: st.file, students: st.students, warnings: st.warnings, min, max, courseOverrides: st.courseOverrides,
+      fixed: st.fixed, tippOk: st.tippOk, ergebnis: st.result.zuordnung.map((z) => z.kurs) }, baseName());
+  };
+  const standardMerken = () => localStorage.setItem(cfg.storageKey, JSON.stringify({ min: q('defMin').value, max: q('defMax').value }));
   for (const id of ['defMin', 'defMax']) q(id).addEventListener('input', () => {
-    localStorage.setItem(cfg.storageKey, JSON.stringify({ min: q('defMin').value, max: q('defMax').value }));
+    standardMerken();
     compute();
   });
   q('kurse').addEventListener('change', (e) => {
@@ -251,6 +291,8 @@ function wahlReiter(cfg) {
     compute();
   });
   main.addEventListener('click', (e) => {
+    const v = e.target.dataset && tipps[e.target.dataset.tipp];
+    if (v) { tippEntscheiden(v, !!e.target.dataset.ja); return; }
     const idx = e.target.dataset && e.target.dataset.auto; if (idx == null) return;
     delete st.fixed[idx];
     compute();

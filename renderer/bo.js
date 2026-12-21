@@ -1,6 +1,6 @@
 // BO-Tag – Oberfläche (nutzt $, esc, toast, exportPdf, PDF_CSS aus app.js)
 const bo = {
-  file: '', students: [], warnings: [], result: null, basis: null, manuell: {},
+  file: '', students: [], warnings: [], result: null, basis: null, manuell: {}, tippOk: [], tipps: [],
   angebote: JSON.parse(localStorage.getItem('bo-angebote') || '[]')
 };
 { const d = localStorage.getItem('bo-defmax'); if (d) $('boDefMax').value = d; }
@@ -47,14 +47,14 @@ function boManuellAnwenden() {
   boRender();
 }
 
-window.boLoadCsv = ({ name, data, hinweise }) => {
+window.boLoadCsv = async ({ name, data, hinweise }) => {
   let { students, warnings } = WpuCsv.parseStudents(data);
   warnings = [...(hinweise || []).map((text) => ({ text })), ...warnings];
   if (!students.length) { toast('Keine Schüler/innen in der Datei gefunden.'); return; }
-  Object.assign(bo, { file: name, students, warnings, manuell: {} });
-  $('boFile').textContent = `${name} · ${students.length} Schüler/innen`;
-  $('boLeer').hidden = true; $('boErgebnis').hidden = false;
-  $('boXlsx').disabled = $('boPdf').disabled = $('boRundenPdf').disabled = false;
+  students = await dublettenKlaeren(students);
+  if (!students) return;
+  Object.assign(bo, { file: name, students, warnings, manuell: {}, tippOk: [] });
+  boZeigen();
   // Gewählte, aber noch nicht eingetragene Angebote ergänzen
   const da = new Set(bo.angebote.map((a) => String(a.titel).trim().toLowerCase()));
   const neu = [];
@@ -63,12 +63,43 @@ window.boLoadCsv = ({ name, data, hinweise }) => {
     if (k && !da.has(k)) { da.add(k); neu.push({ titel: String(w).trim(), referent: '', raum: '', max: '' }); }
   }));
   if (neu.length) {
-    bo.angebote.push(...neu); boSave(); dropZiele.bo = window.boLoadCsv;
-boRenderAngebote();
+    bo.angebote.push(...neu); boSave(); boRenderAngebote();
     toast(`${neu.length} gewählte Angebote ergänzt – bitte Referent/in und Max prüfen.`);
   }
   boCompute(true);
 };
+
+function boZeigen() {
+  $('boFile').textContent = `${bo.file} · ${bo.students.length} Schüler/innen`;
+  $('boLeer').hidden = true; $('boErgebnis').hidden = false;
+  $('boStand').disabled = $('boXlsx').disabled = $('boPdf').disabled = $('boRundenPdf').disabled = false;
+}
+
+// Gespeicherten Stand laden (ersetzt auch die eingetragenen Angebote)
+standZiele.bo = async (s) => {
+  const d = s.daten;
+  if (bo.angebote.length && JSON.stringify(bo.angebote) !== JSON.stringify(d.angebote) &&
+    !(await frage(`<h2>Angebote ersetzen?</h2><p>Der gespeicherte Stand bringt eigene Angebote mit (${d.angebote.length}). Die ${bo.angebote.length} jetzt eingetragenen Angebote werden dadurch ersetzt.</p>`, 'Ersetzen'))) return false;
+  Object.assign(bo, { file: d.file, students: d.students, warnings: d.warnings, angebote: d.angebote, manuell: d.manuell, tippOk: d.tippOk });
+  $('boDefMax').value = d.max; localStorage.setItem('bo-defmax', d.max);
+  boSave(); boZeigen(); boRenderAngebote(); boCompute(true);
+  const anders = bo.result.schueler.filter((z, i) => z.runden.join('|') !== (d.ergebnis[i] || []).join('|'));
+  if (anders.length) {
+    bo.warnings = [...bo.warnings, { text: `Neu berechnet weichen ${anders.length} Pläne vom gespeicherten Stand ab: ${anders.map((z) => z.name).join(', ')}.` }];
+    boCompute(true);
+  }
+};
+
+function boTippEntscheiden({ von, nach, anzahl }, zusammenlegen) {
+  if (zusammenlegen) {
+    bo.students = wahlUmbenennen(bo.students, von, nach);
+    bo.angebote = bo.angebote.filter((a) => !WpuTipp.gleich(a.titel, von));
+    for (const m of Object.values(bo.manuell)) for (const r of Object.keys(m)) if (WpuTipp.gleich(m[r], von)) m[r] = nach;
+    bo.warnings = [...bo.warnings, { text: `„${von}“ wurde mit „${nach}“ zusammengelegt (${anzahl}× gewählt).` }];
+    boSave(); boRenderAngebote();
+  } else bo.tippOk = [...bo.tippOk, WpuTipp.paar(von, nach)];
+  boCompute(true);
+}
 
 const wunschMark = (z, r) => (z.runden[r] ? (z.wunschInRunde[r] ? ` <span class="w2">(W${z.wunschInRunde[r]})</span>` : ' <span class="nw">(kein Wunsch)</span>') : '');
 
@@ -87,6 +118,12 @@ function boRender() {
   let h = '';
   const wenig = r.schueler.filter((z) => z.treffer < 2);
   if (!k.probleme.length && !wenig.length) h += `<div class="ok-box">Alle haben 3 Vorträge und mindestens 2 davon gewünscht.</div>`;
+  // Beim Laden ergänzte Angebote haben noch keine Angaben und sind eher der Tippfehler
+  bo.tipps = WpuTipp.vorschlaege(r.vortraege.map((v) => {
+    const a = bo.angebote.find((x) => WpuTipp.gleich(x.titel, v.titel)) || {};
+    return { name: v.titel, anzahl: v.nachfrage, sicher: !!(a.referent || a.raum || (a.max != null && a.max !== '')) };
+  }), bo.tippOk);
+  h += tippfehlerHtml(bo.tipps);
   if (k.probleme.length) h += `<h2>Probleme (${k.probleme.length})</h2>` + k.probleme.map((x) => `<div class="konflikt">${esc(x)}</div>`).join('');
   if (wenig.length) h += `<h2>Weniger als 2 Wünsche erfüllt (${wenig.length})</h2>` + wenig.map((z) =>
     `<div class="konflikt"><b>${esc(z.name)}</b> – Wünsche: ${esc(z.wuensche.map((w) => w || '–').join(' / '))}; bekommt: ${esc(z.runden.map((x) => x || '–').join(' / '))}</div>`).join('');
@@ -186,14 +223,15 @@ const boBaseName = () => 'BO-Tag ' + (bo.file.replace(/\.[^.]+$/, '') || new Dat
 
 // ---------- Ereignisse ----------
 $('boOpen').onclick = async () => {
-  try { const f = await dateiOeffnen(); if (f) window.boLoadCsv(f); }
+  try { const f = await dateiOeffnen(); if (f) await dateiUebernehmen(f, window.boLoadCsv); }
   catch (e) { toast('Fehler: ' + e.message); }
 };
 $('boImport').onclick = async () => {
   try {
     const f = await dateiOeffnen(); if (!f) return;
+    if (f.stand != null) throw new Error('Das ist ein gespeicherter Stand. Bitte über „Schülerdatei öffnen“ laden.');
     let rows = WpuCsv.parseTable(f.data);
-    if (rows.length && /titel|vortrag|angebot|referent/i.test(rows[0].join(' '))) rows = rows.slice(1);
+    if (rows.length && WpuCsv.isOfferHeader(rows[0])) rows = rows.slice(1);
     const da = new Set(bo.angebote.map((a) => String(a.titel).trim().toLowerCase()));
     let n = 0;
     rows.forEach(([titel = '', referent = '', raum = '', max = '']) => {
@@ -201,14 +239,12 @@ $('boImport').onclick = async () => {
       da.add(titel.toLowerCase()); n++;
       bo.angebote.push({ titel, referent, raum, max: max && !isNaN(parseInt(max, 10)) ? parseInt(max, 10) : '' });
     });
-    boSave(); dropZiele.bo = window.boLoadCsv;
-boRenderAngebote(); boCompute(true);
+    boSave(); boRenderAngebote(); boCompute(true);
     toast(`${n} Angebote übernommen (Spalten: Titel; Referent/in; Raum; Max).`);
   } catch (e) { toast('Fehler: ' + e.message); }
 };
 $('boAdd').onclick = () => {
-  bo.angebote.push({ titel: '', referent: '', raum: '', max: '' }); boSave(); dropZiele.bo = window.boLoadCsv;
-boRenderAngebote();
+  bo.angebote.push({ titel: '', referent: '', raum: '', max: '' }); boSave(); boRenderAngebote();
   const inp = document.querySelector(`#boAngebote input[data-i="${bo.angebote.length - 1}"]`); if (inp) inp.focus();
 };
 $('boAngebote').addEventListener('input', (e) => {
@@ -217,8 +253,7 @@ $('boAngebote').addEventListener('input', (e) => {
 });
 $('boAngebote').addEventListener('click', (e) => {
   const i = e.target.dataset && e.target.dataset.del; if (i == null) return;
-  bo.angebote.splice(+i, 1); boSave(); dropZiele.bo = window.boLoadCsv;
-boRenderAngebote(); boCompute(true);
+  bo.angebote.splice(+i, 1); boSave(); boRenderAngebote(); boCompute(true);
 });
 $('boDefMax').addEventListener('input', () => {
   localStorage.setItem('bo-defmax', $('boDefMax').value);
@@ -244,6 +279,16 @@ $('boManInfo').addEventListener('click', (e) => {
   if (e.target.id !== 'boManReset') return;
   bo.manuell = {}; boManuellAnwenden();
 });
+$('botab-probleme').addEventListener('click', (e) => {
+  const v = bo.tipps[e.target.dataset.tipp];
+  if (v) boTippEntscheiden(v, !!e.target.dataset.ja);
+});
+$('boStand').onclick = () => {
+  if (!bo.students.length) return;
+  boCompute(true); // offene Eingaben bei den Angeboten berücksichtigen
+  standSpeichern('bo', { file: bo.file, students: bo.students, warnings: bo.warnings, max: parseInt($('boDefMax').value, 10) || 0, angebote: bo.angebote,
+    manuell: bo.manuell, tippOk: bo.tippOk, ergebnis: bo.result.schueler.map((z) => z.runden) }, boBaseName());
+};
 $('boXlsx').onclick = async () => {
   try { const f = await window.api.call('export-bo-xlsx', bo.result, boBaseName()); if (f) toast('Gespeichert: ' + f); }
   catch (e) { toast('Fehler: ' + e.message); }

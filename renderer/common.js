@@ -23,6 +23,7 @@ async function exportPdf(html, name) {
 // Datei mit Wahlen öffnen (CSV, Excel oder itslearning-PDF). Liefert { name, data } – data ist Text oder Bytes.
 async function dateiOeffnen() {
   const f = await window.api.call('csv-open');
+  if (f && f.stand != null) return { name: f.name, stand: f.stand };
   if (f) pdfHinweisToast(f);
   return f ? { name: f.name, data: f.text != null ? f.text : f.bytes, hinweise: [f.hinweis, ...(f.hinweise || [])].filter(Boolean) } : null;
 }
@@ -40,14 +41,68 @@ async function pdfsAusDrop(files) {
   return { name: r.name, data: r.text, hinweise: [r.hinweis, ...(r.hinweise || [])].filter(Boolean) };
 }
 async function dateiAusDrop(file) {
+  if (/\.zuordnung$/i.test(file.name)) {
+    if (file.size > 20e6) throw new Error('Die Datei ist zu groß.');
+    return { name: file.name, stand: await file.text() };
+  }
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (/\.xlsx$/i.test(file.name)) return { name: file.name, data: await window.api.call('xlsx-text', bytes) };
   return { name: file.name, data: bytes };
 }
 
+// Geöffnete Datei an den Reiter geben; ein gespeicherter Stand geht an den Reiter, aus dem er stammt.
+async function dateiUebernehmen(f, laden) {
+  if (f.stand == null) return laden(f);
+  const stand = WpuStand.lesen(f.stand);
+  const ziel = standZiele[stand.reiter];
+  if (!ziel) throw new Error('Der gespeicherte Stand gehört zu einem unbekannten Reiter.');
+  if (await ziel(stand) !== false) modusSetzen(stand.reiter);
+}
+async function standSpeichern(reiter, daten, name) {
+  try { const f = await window.api.call('stand-speichern', WpuStand.schreiben(reiter, daten), name); if (f) toast('Gespeichert: ' + f); }
+  catch (e) { toast('Fehler: ' + e.message); }
+}
+
+// Rückfrage im Fenster. Liefert bei „ok“ die ausgefüllten Felder (FormData), sonst null.
+function frage(html, ok) {
+  return new Promise((fertig) => {
+    const d = document.createElement('dialog');
+    d.innerHTML = `<form method="dialog">${html}<div class="row"><button value="ok" class="primary">${esc(ok)}</button><button value="" formnovalidate>Abbrechen</button></div></form>`;
+    d.addEventListener('close', () => { const r = d.returnValue === 'ok' ? new FormData(d.querySelector('form')) : null; d.remove(); fertig(r); });
+    document.body.appendChild(d); d.showModal();
+  });
+}
+
+// Gleiche Namen beim Import klären. Liefert die bereinigte Liste oder null (abgebrochen).
+async function dublettenKlaeren(students) {
+  const gruppen = WpuCsv.findDuplicates(students);
+  if (!gruppen.length) return students;
+  const wuensche = (i) => esc([students[i].w1, students[i].w2, students[i].w3].filter(Boolean).join(' / ') || 'keine Wünsche');
+  const antwort = await frage(`<h2>Gleiche Namen (${gruppen.length})</h2>
+    <p class="muted small">Sind das verschiedene Personen oder wurde doppelt abgestimmt? Verschiedene Personen werden durchnummeriert.</p>
+    <div class="dubletten">${gruppen.map((g, k) => `<fieldset><legend>${esc(students[g[0]].name)}</legend>
+      <label><input type="radio" name="g${k}" value="alle" checked> ${g.length} verschiedene Personen</label>
+      <label><input type="radio" name="g${k}" value="erste"> Eine Person, die erste Wahl gilt: ${wuensche(g[0])}</label>
+      <label><input type="radio" name="g${k}" value="letzte"> Eine Person, die letzte Wahl gilt: ${wuensche(g[g.length - 1])}</label></fieldset>`).join('')}</div>`, 'Übernehmen');
+  return antwort && WpuCsv.applyDuplicates(students, gruppen, gruppen.map((_, k) => antwort.get('g' + k)));
+}
+
+// Mögliche Tippfehler in Kursnamen: Hinweis mit Knöpfen (data-tipp = Nummer des Vorschlags)
+function tippfehlerHtml(liste) {
+  if (!liste.length) return '';
+  return `<h2>Mögliche Tippfehler (${liste.length})</h2>` + liste.map((v, i) =>
+    `<div class="konflikt hinweis">„${esc(v.von)}“ (${v.anzahl}× gewählt): Meintest du „${esc(v.nach)}“?
+      <button class="small-btn" data-tipp="${i}" data-ja="1">Zusammenlegen</button> <button class="small-btn" data-tipp="${i}">Ist richtig so</button></div>`).join('');
+}
+const wahlUmbenennen = (students, von, nach) => students.map((s) => {
+  const neu = (w) => (WpuTipp.gleich(w, von) ? nach : w);
+  return { ...s, w1: neu(s.w1), w2: neu(s.w2), w3: neu(s.w3) };
+});
+
 // ---------- Reiter (Modus) ----------
 // Elemente mit der Klasse mode-<name> sind nur im Reiter <name> sichtbar.
 const dropZiele = {}; // Modus -> function({name, data})
+const standZiele = {}; // Modus -> function(stand); false = abgebrochen
 function modusSetzen(m) {
   document.body.dataset.mode = m;
   document.querySelectorAll('.modes button').forEach((x) => x.classList.toggle('active', x.dataset.mode === m));
@@ -69,7 +124,7 @@ document.addEventListener('dragleave', () => document.querySelectorAll('.drop').
 document.addEventListener('drop', async (e) => {
   e.preventDefault(); document.querySelectorAll('.drop').forEach((d) => d.classList.remove('over'));
   const ziel = dropZiele[document.body.dataset.mode]; const f = e.dataTransfer.files[0];
-  if (!ziel || !f) return;
+  if (!ziel || !f || document.querySelector('dialog[open]')) return;
   const pdfs = [...e.dataTransfer.files].filter((x) => /\.pdf$/i.test(x.name));
-  try { ziel(pdfs.length ? await pdfsAusDrop(pdfs) : await dateiAusDrop(f)); } catch (err) { toast('Fehler: ' + err.message); }
+  try { await dateiUebernehmen(pdfs.length ? await pdfsAusDrop(pdfs) : await dateiAusDrop(f), ziel); } catch (err) { toast('Fehler: ' + err.message); }
 });
