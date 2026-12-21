@@ -52,7 +52,7 @@
     });
     talks.forEach((tk, t) => mcf.addEdge(t0 + t, T, Math.max(0, tk.max) * rs[t].length, 0));
     mcf.addEdge(NONE, T, 3 * N, 0);
-    mcf.run(S, T, 3 * N);
+    mcf.runSchnell(S, T, 3 * N);
     return alle.map((edges) => edges.filter((x) => x.e.cap === 0).map((x) => x.t));
   }
 
@@ -84,7 +84,7 @@
         if (lower > 0) mcf.addEdge(t0 + t, T, lower, -P);
         if (max - lower > 0) mcf.addEdge(t0 + t, T, max - lower, 0);
       });
-      mcf.run(S, T, N);
+      mcf.runSchnell(S, T, N);
       edges.forEach((es, i) => {
         const hit = es.find((x) => x.e.cap === 0);
         if (hit) { plan[i][r] = hit.t; rest[i].splice(rest[i].indexOf(hit.t), 1); }

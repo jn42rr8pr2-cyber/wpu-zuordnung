@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { assign } = require('../src/assign');
+const { assign, MinCostFlow } = require('../src/assign');
 const { parseStudents } = require('../src/csv');
 
 const mk = (list) => list.map(([name, w1, w2]) => ({ name, w1, w2 }));
@@ -159,4 +159,17 @@ test('Drittwunsch verhindert "ohne Platz"', () => {
 test('CSV mit vierter Spalte', () => {
   const r = parseStudents('Name;Erstwunsch;Zweitwunsch;Drittwunsch\nAnna;X;Y;Z\nBen;Y;X\n');
   assert.equal(r.students[0].w3, 'Z'); assert.equal(r.students[1].w3, '');
+});
+
+test('runSchnell findet dieselben Kosten wie run (Zufallsnetze mit negativen Kosten)', () => {
+  let seed = 5; const rnd = (n) => Math.floor(((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31) * n);
+  for (let t = 0; t < 300; t++) {
+    const n = 4 + rnd(10), a = new MinCostFlow(n), b = new MinCostFlow(n);
+    for (let k = 0; k < 4 * n; k++) {
+      const u = rnd(n - 1), v = u + 1 + rnd(n - 1 - u), cap = 1 + rnd(5), cost = rnd(30) - 10; // kreisfrei
+      a.addEdge(u, v, cap, cost); b.addEdge(u, v, cap, cost);
+    }
+    const max = 1 + rnd(20);
+    assert.deepStrictEqual(b.runSchnell(0, n - 1, max), a.run(0, n - 1, max));
+  }
 });

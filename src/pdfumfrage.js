@@ -133,35 +133,50 @@ async function leseUmfragePdf(buffer) {
   return umfrage;
 }
 
-// Rangfolge der Datei (Erst-/Zweit-/Drittwunsch) aus Frage, Titel oder Dateiname
+// Rangfolge der Datei (Erst-/Zweit-/Drittwunsch) aus Frage, Dateiname oder Titel; null = nicht eindeutig.
+// „Oberstufe“, „Unterstufe“ oder „Wahl 2026“ dürfen dabei nicht als Nummer gelten.
+const WORT = ['erst', 'zweit', 'dritt'];
+const deutlich = WORT.map((w, i) => new RegExp(
+  `${w}(e[rnsm]?)?[\\s_-]*(wunsch|wahl)|(?<!\\d)${i + 1}\\.?[\\s_-]*(wunsch|wahl)|(wunsch|wahl)[\\s_-]*${i + 1}(?!\\d)`));
+const knapp = WORT.map((w) => new RegExp(`(?<!\\p{L})${w}(e[rnsm]?)?(?!\\p{L})`, 'u'));
 function wunschNummer(u, dateiname) {
-  const t = `${u.frage} ${u.titel} ${dateiname || ''}`.toLowerCase();
-  if (/erst|1\.\s*wunsch|wunsch\s*1|1\.\s*wahl|wahl\s*1/.test(t)) return 1;
-  if (/zweit|2\.\s*wunsch|wunsch\s*2|2\.\s*wahl|wahl\s*2/.test(t)) return 2;
-  if (/dritt|3\.\s*wunsch|wunsch\s*3|3\.\s*wahl|wahl\s*3/.test(t)) return 3;
+  for (const muster of [deutlich, knapp]) for (const quelle of [u.frage, dateiname, u.titel]) {
+    const t = String(quelle || '').normalize('NFC').toLowerCase();
+    const treffer = [1, 2, 3].filter((n) => muster[n - 1].test(t));
+    if (treffer.length === 1) return treffer[0];
+  }
   return null;
 }
 
 // Eine oder mehrere Umfragen → CSV „Name;Wunsch 1;Wunsch 2;…“.
 // dateien: [{ name, umfrage }]. Reihenfolge: erkannte Wunschnummer, sonst Dateiname.
 function umfragenAlsCsv(dateien) {
-  const sortiert = [...dateien].sort((a, b) =>
-    (wunschNummer(a.umfrage, a.name) || 9) - (wunschNummer(b.umfrage, b.name) || 9) || a.name.localeCompare(b.name, 'de', { numeric: true }));
+  const mitNr = dateien.map((d) => ({ d, nr: wunschNummer(d.umfrage, d.name) }));
+  const sortiert = [...mitNr].sort((a, b) => (a.nr || 9) - (b.nr || 9) || a.d.name.localeCompare(b.d.name, 'de', { numeric: true })).map((x) => x.d);
   const personen = new Map(); const hinweise = [];
+  if (dateien.length > 1 && (mitNr.some((x) => !x.nr) || new Set(mitNr.map((x) => x.nr)).size < mitNr.length)) {
+    hinweise.push('Die Reihenfolge der Wünsche ließ sich nicht eindeutig erkennen – bitte prüfen (z. B. „Erstwunsch“ in den Dateinamen schreiben).');
+  }
   sortiert.forEach((d) => {
     (d.umfrage.abweichungen || []).forEach((x) => hinweise.push(`${d.name}: ${x} Bitte prüfen.`));
     (d.umfrage.zusammengesetzt || []).forEach((n) => hinweise.push(`${d.name}: Name über mehrere Zeilen zusammengesetzt – bitte prüfen: ${n}`));
   });
+  // Je Name die Antworten jeder Datei sammeln: [[Antworten Datei 1], [Antworten Datei 2], …]
   sortiert.forEach((d, k) => d.umfrage.antworten.forEach((a) => a.namen.forEach((n) => {
-    if (!personen.has(n)) personen.set(n, []);
-    const w = personen.get(n);
-    if (w[k] != null) { hinweise.push(`${n} hat in „${d.name}“ mehrere Antworten – genommen: ${w[k]}.`); return; }
-    w[k] = a.antwort;
+    if (!personen.has(n)) personen.set(n, sortiert.map(() => []));
+    personen.get(n)[k].push(a.antwort);
   })));
+  // Kommt ein Name in einer Datei mehrfach vor, entstehen mehrere Zeilen; ob es verschiedene Personen sind, fragt die Oberfläche.
+  const personenZeilen = [];
+  for (const [n, w] of personen) {
+    const anzahl = Math.max(...w.map((x) => x.length));
+    if (anzahl > 1 && sortiert.length > 1) hinweise.push(`${n} kommt ${anzahl}× vor. Welche Wünsche zusammengehören, steht nicht in den PDFs – bitte prüfen.`);
+    for (let i = 0; i < anzahl; i++) personenZeilen.push([n, ...w.map((x) => x[i] || '')]);
+  }
   const q = (v) => (/[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
   const kopf = ['Name', ...sortiert.map((_, k) => `Wunsch ${k + 1}`)];
-  const zeilen = [kopf, ...[...personen].map(([n, w]) => [n, ...sortiert.map((_, k) => w[k] || '')])];
+  const zeilen = [kopf, ...personenZeilen];
   return { text: zeilen.map((z) => z.map(q).join(';')).join('\n'), hinweise, reihenfolge: sortiert.map((d) => d.name) };
 }
 
-module.exports = { leseUmfragePdf, umfragenAlsCsv, namenZusammensetzen };
+module.exports = { leseUmfragePdf, umfragenAlsCsv, namenZusammensetzen, wunschNummer };

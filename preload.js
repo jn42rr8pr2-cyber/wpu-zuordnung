@@ -5,6 +5,7 @@ const ERLAUBT = new Set([
   'csv-open',
   'xlsx-text',
   'pdf-text',
+  'stand-speichern',
   'export-xlsx',
   'export-bo-xlsx',
   'export-pdf',

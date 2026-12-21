@@ -46,7 +46,7 @@ handle('csv-open', async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Datei mit Wahlen öffnen (CSV, Excel oder itslearning-PDF; mehrere PDFs = Wunsch 1, 2, 3)',
     properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'CSV, Excel oder PDF', extensions: ['csv', 'txt', 'xlsx', 'pdf'] }]
+    filters: [{ name: 'CSV, Excel, PDF oder gespeicherter Stand', extensions: ['csv', 'txt', 'xlsx', 'pdf', 'zuordnung'] }]
   });
   if (r.canceled || !r.filePaths[0]) return null;
   const pdfs = r.filePaths.filter((f) => /\.pdf$/i.test(f));
@@ -54,6 +54,8 @@ handle('csv-open', async () => {
   if (pdfs.length) return pdfAlsCsv(pdfs.map((f) => ({ name: path.basename(f), bytes: fs.readFileSync(f) })));
   const f = r.filePaths[0];
   const buf = fs.readFileSync(f);
+  // Gespeicherter Stand (enthält Reiter, Wahlen und manuelle Änderungen)
+  if (/\.zuordnung$/i.test(f)) return { name: path.basename(f), stand: buf.toString('utf8') };
   // Excel (auch itslearning-Export) wird hier in CSV-Text umgewandelt
   if (/\.xlsx$/i.test(f)) return { name: path.basename(f), text: await xlsxAlsCsv(buf) };
   return { name: path.basename(f), bytes: new Uint8Array(buf) };
@@ -93,6 +95,14 @@ async function saveDialog(title, defaultName, ext, label) {
   });
   return r.canceled ? null : r.filePath;
 }
+
+// ---------- Stand speichern ----------
+handle('stand-speichern', async (text, baseName) => {
+  const file = await saveDialog('Stand speichern', `${baseName}.zuordnung`, 'zuordnung', 'Zuordnung');
+  if (!file) return null;
+  fs.writeFileSync(file, String(text));
+  return file;
+});
 
 // ---------- Excel ----------
 handle('export-xlsx', async (res, baseName) => {

@@ -11,6 +11,11 @@ Desktop-Programm (Windows und Mac) zum Zuordnen von Schülerinnen und Schülern.
 - **Excel (xlsx)**, auch direkt der **itslearning-Umfrage-Export**: Blatt „Antworten“ mit `Name`, `Übermittelt`, `Q1: …`, `Q2: …`, `Q3: …`. Die Spalte „Übermittelt“ wird ignoriert, Q1–Q3 sind Erst- bis Drittwunsch.
 - **PDF einer itslearning-Umfrage** („Umfrageergebnisse von …“, Tabelle Antwort | Anzahl | Teilnehmer). Eine Umfrage = eine Frage, daher je Wunsch eine PDF: mehrere PDFs gleichzeitig auswählen oder hineinziehen. Reihenfolge: „Erst-/Zweit-/Drittwunsch“ bzw. „Wunsch 1/2/3“ in Frage, Titel oder Dateiname, sonst alphabetisch nach Dateiname. Umgebrochene Namen werden anhand der Spalte „Anzahl“ wieder zusammengesetzt (`src/pdfumfrage.js`).
 - Gilt für alle Reiter, auch für die Angebotsliste beim BO-Tag.
+- **Gleiche Namen** (zwei Personen oder doppelte Abgabe) klärt eine Rückfrage beim Import.
+- **Ähnliche Kursnamen** („Theather“/„Theater“) erscheinen als möglicher Tippfehler und lassen sich zusammenlegen.
+
+## Stand speichern
+„Stand speichern“ legt Wahlen, Größen, Angebote (BO-Tag) und manuelle Änderungen des Reiters in einer Datei `.zuordnung` ab. Geöffnet wird sie wie jede andere Datei („Datei öffnen“ oder hineinziehen), das Programm wechselt dabei in den passenden Reiter. Die Datei ist nicht verschlüsselt und enthält Klarnamen.
 
 ## Neuen Reiter anlegen
 - Reiter mit Wahlen: in `renderer/start.js` eine Zeile `wahlReiter({ id, titel, … })` ergänzen und in `renderer/index.html` einen Knopf `<button data-mode="id">` in `.modes`.
@@ -60,7 +65,7 @@ GitHub → Actions → „Installer bauen“ → *Run workflow*. Danach liegt di
 ## Sicherheit und Datenschutz
 - Eingelesene Dateien: höchstens 20 MB; Excel zusätzlich begrenzt (Anzahl/Größe der ZIP-Einträge, Schutz vor Zip-Bomben), PDF höchstens 50 Seiten. PDF-Leser: pdfjs-dist 6 ohne Skriptausführung.
 - Aus PDFs zusammengesetzte Namen (Zeilenumbruch) und Abweichungen zur Spalte „Anzahl“ erscheinen unter „Hinweise“ zur Kontrolle.
-- Gespeichert werden nur Einstellungen (Min/Max, Reiter) und die BO-Angebote – keine Schülerdaten.
+- Automatisch gespeichert werden nur Einstellungen (Min/Max, Reiter) und die BO-Angebote – keine Schülerdaten. Diese landen nur auf Wunsch über „Stand speichern“ in einer Datei.
 - Exporte (Excel/PDF mit Klarnamen) landen dort, wo man sie im Speichern-Dialog ablegt; Vorschlag ist „Downloads“.
 - Releases enthalten `SHA256-Windows.txt` / `SHA256-macOS.txt` mit Prüfsummen. GitHub-Actions sind auf feste Commits gepinnt.
 - `exceljs` wird nur zum Schreiben der Excel-Exporte genutzt; die `npm audit`-Meldungen dazu (unzipper, uuid, glob) betreffen das Entpacken bzw. Funktionen, die die App nicht verwendet.

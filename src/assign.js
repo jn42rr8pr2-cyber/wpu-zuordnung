@@ -44,6 +44,96 @@
       }
       return { flow, cost };
     }
+
+    // Gleiches Optimum wie run(), aber viel schneller bei großen Netzen (BO-Tag): Statt je Weg neu zu suchen,
+    // werden alle kürzesten Wege gleicher Länge auf einmal gefüllt (Primal-Dual mit Potentialen).
+    // Bei Gleichstand kann eine andere, gleich gute Lösung herauskommen als bei run().
+    runSchnell(s, t, maxFlow) {
+      const { n, g } = this;
+      const pot = this.startPotentiale(s);
+      let flow = 0, cost = 0;
+      while (flow < maxFlow) {
+        // Dijkstra auf den reduzierten Kosten (alle ≥ 0)
+        const dist = new Array(n).fill(Infinity), fertig = new Array(n).fill(false);
+        const heap = new Heap(); dist[s] = 0; heap.push(0, s);
+        while (heap.size) {
+          const u = heap.pop();
+          if (fertig[u]) continue;
+          fertig[u] = true;
+          for (const e of g[u]) {
+            if (e.cap <= 0 || fertig[e.to]) continue;
+            const d = dist[u] + e.cost + pot[u] - pot[e.to];
+            if (d < dist[e.to]) { dist[e.to] = d; heap.push(d, e.to); }
+          }
+        }
+        if (dist[t] === Infinity) break;
+        for (let v = 0; v < n; v++) pot[v] += Math.min(dist[v], dist[t]);
+        const laenge = pot[t] - pot[s];
+        // Alle Wege dieser Länge füllen (Dinic auf den Kanten mit reduzierten Kosten 0)
+        while (flow < maxFlow) {
+          const stufe = new Array(n).fill(-1); stufe[s] = 0;
+          const q = [s];
+          for (let k = 0; k < q.length; k++) for (const e of g[q[k]]) {
+            if (e.cap > 0 && stufe[e.to] < 0 && e.cost + pot[q[k]] - pot[e.to] === 0) { stufe[e.to] = stufe[q[k]] + 1; q.push(e.to); }
+          }
+          if (stufe[t] < 0) break;
+          const naechste = new Array(n).fill(0);
+          const schieben = (u, menge) => {
+            if (u === t) return menge;
+            let geschafft = 0;
+            for (; naechste[u] < g[u].length; naechste[u]++) {
+              const e = g[u][naechste[u]];
+              if (e.cap <= 0 || stufe[e.to] !== stufe[u] + 1 || e.cost + pot[u] - pot[e.to] !== 0) continue;
+              const f = schieben(e.to, Math.min(menge - geschafft, e.cap));
+              e.cap -= f; g[e.to][e.rev].cap += f; geschafft += f;
+              if (geschafft === menge) break;
+            }
+            return geschafft;
+          };
+          const f = schieben(s, maxFlow - flow);
+          flow += f; cost += f * laenge;
+        }
+      }
+      return { flow, cost };
+    }
+
+    // Kürzeste Wege ab s bei teils negativen Kosten (Bellman-Ford mit Warteschlange).
+    // Nicht erreichbare Knoten bleiben es auch später und bekommen 0.
+    startPotentiale(s) {
+      const pot = new Array(this.n).fill(Infinity), inQ = new Array(this.n).fill(false);
+      pot[s] = 0; const q = [s];
+      for (let k = 0; k < q.length; k++) {
+        const u = q[k]; inQ[u] = false;
+        for (const e of this.g[u]) if (e.cap > 0 && pot[u] + e.cost < pot[e.to]) {
+          pot[e.to] = pot[u] + e.cost;
+          if (!inQ[e.to]) { inQ[e.to] = true; q.push(e.to); }
+        }
+      }
+      return pot.map((p) => (p === Infinity ? 0 : p));
+    }
+  }
+
+  // Minimaler Binärheap für Dijkstra
+  class Heap {
+    constructor() { this.a = []; }
+    get size() { return this.a.length; }
+    push(d, v) {
+      const a = this.a; let i = a.length; a.push([d, v]);
+      while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; }
+    }
+    pop() {
+      const a = this.a, oben = a[0][1], letzte = a.pop();
+      if (a.length) {
+        a[0] = letzte;
+        for (let i = 0; ;) {
+          let k = 2 * i + 1; if (k >= a.length) break;
+          if (k + 1 < a.length && a[k + 1][0] < a[k][0]) k++;
+          if (a[i][0] <= a[k][0]) break;
+          [a[i], a[k]] = [a[k], a[i]]; i = k;
+        }
+      }
+      return oben;
+    }
   }
 
   // Kurse aus den Wünschen sammeln (Groß-/Kleinschreibung egal, erste Schreibweise gewinnt)

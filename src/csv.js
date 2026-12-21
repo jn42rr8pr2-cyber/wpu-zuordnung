@@ -34,7 +34,40 @@
     return rows.map((r) => r.map((c) => c.replace(/\s+/g, ' ').trim()));
   }
 
-  const isHeader = (r) => /name|sch(ü|ue)ler|wunsch/i.test(r.join(' '));
+  // Kopfzeile nur an typischen Überschriften erkennen, nicht an Namen („Schüler, Tim“) oder Kursen („Wunschkonzert“).
+  const NAME_KOPF = /(^|[^\p{L}])\p{L}*name([^\p{L}]|$)|^sch(ü|ue)ler([/_*:]?-?in(nen)?)?$|^sus$|^teilnehmer([/_*:]?-?in(nen)?)?$/iu;
+  const WUNSCH_KOPF = /^q\d+:|(erst|zweit|dritt)(e[rnsm]?)?[\s-]*(wunsch|wahl)(?!\p{L})|^[123]\.?\s*(wunsch|wahl)$|^(wunsch|wahl)\s*[123]?$/iu;
+  const isHeader = (r) => {
+    const [erste = '', ...rest] = r;
+    return NAME_KOPF.test(erste) || rest.some((c) => WUNSCH_KOPF.test(c));
+  };
+  // Dasselbe für die Angebotsliste beim BO-Tag (Titel; Referent/in; Raum; Max)
+  const isOfferHeader = (r) => /^(titel|vortrag(stitel)?|angebot|thema|beruf)$/i.test(r[0] || '') ||
+    r.slice(1).some((c) => /^(referent([/_*:]?-?in(nen)?)?|raum|max(\.|imum)?|plätze)$/i.test(c));
+
+  // Gleiche Namen: Gruppen von Indizes, z. B. [[0, 7]] (zwei Personen oder doppelte Abgabe, entscheidet der Mensch)
+  function findDuplicates(students) {
+    const map = new Map();
+    students.forEach((s, i) => { const k = s.name.toLocaleLowerCase('de'); map.set(k, [...(map.get(k) || []), i]); });
+    return [...map.values()].filter((g) => g.length > 1);
+  }
+  // wahl je Gruppe: 'alle' (verschiedene Personen, werden durchnummeriert), 'erste' oder 'letzte' (doppelte Abgabe)
+  function applyDuplicates(students, gruppen, wahl) {
+    const weg = new Set(), name = new Map();
+    const belegt = new Set(students.map((s) => s.name.toLocaleLowerCase('de')));
+    gruppen.forEach((g, k) => {
+      if (wahl[k] === 'erste') g.slice(1).forEach((i) => weg.add(i));
+      else if (wahl[k] === 'letzte') g.slice(0, -1).forEach((i) => weg.add(i));
+      else {
+        let nr = 0;
+        g.forEach((i) => {
+          let neu; do neu = `${students[i].name} (${++nr})`; while (belegt.has(neu.toLocaleLowerCase('de')));
+          name.set(i, neu);
+        });
+      }
+    });
+    return students.map((s, i) => (name.has(i) ? { ...s, name: name.get(i) } : s)).filter((_, i) => !weg.has(i));
+  }
 
   // Liefert { students: [{zeile, name, w1, w2, w3}], warnings: [...] }
   function parseStudents(input) {
@@ -61,6 +94,6 @@
     return parseRows(text, detectSep(text)).filter((r) => r.some((c) => c));
   }
 
-  const api = { parseStudents, parseTable, decode };
+  const api = { parseStudents, parseTable, decode, isOfferHeader, findDuplicates, applyDuplicates };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WpuCsv = api;
 })(typeof window !== 'undefined' ? window : globalThis);
