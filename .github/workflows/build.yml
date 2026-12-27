@@ -52,7 +52,9 @@ jobs:
           f=(*.dmg *.exe)
           if command -v sha256sum >/dev/null; then sha256sum "${f[@]}"; else shasum -a 256 "${f[@]}"; fi > "SHA256-${{ runner.os }}.txt"
           cat "SHA256-${{ runner.os }}.txt"
+      # Nur Zweitablage: Ist der Artefakt-Speicher voll, soll das Release trotzdem erscheinen
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        continue-on-error: true
         with:
           name: Schueler-innen-Zuordnung-${{ runner.os }}
           path: |
@@ -60,6 +62,7 @@ jobs:
             dist/*.exe
             dist/SHA256-*.txt
           if-no-files-found: error
+          retention-days: 7
       - name: Als Release veröffentlichen
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
