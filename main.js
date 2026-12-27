@@ -19,7 +19,7 @@ function createWindow() {
 }
 // Gespeicherte Einstellungen (Standardwerte, BO-Angebote) bleiben trotz Umbenennung erhalten.
 app.setPath('userData', path.join(app.getPath('appData'), 'WPU-Zuordnung'));
-app.setAboutPanelOptions({ copyright: 'Felix Bartels · erstellt mit Claude Opus 5.5' });
+app.setAboutPanelOptions({ copyright: 'Felix Bartels · erstellt mit Claude Opus 5.6' });
 app.whenReady().then(createWindow);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
