@@ -2,6 +2,15 @@ name: Installer bauen
 
 on:
   workflow_dispatch:
+    inputs:
+      system:
+        description: Was bauen?
+        type: choice
+        options: [Beide, Windows, Mac]
+        default: Beide
+      stand:
+        description: Tag oder Commit (leer = aktueller Stand)
+        type: string
   push:
     tags: ['v*']
 
@@ -16,10 +25,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(inputs.system == 'Windows' && '["windows-latest"]' || inputs.system == 'Mac' && '["macos-latest"]' || '["windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.stand }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
@@ -34,7 +45,9 @@ jobs:
       - name: Version lesen
         id: v
         shell: bash
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Mac-Installer
         # Mac: Umlaut im App-Namen lässt das Programm beim Start abstürzen (Helper-Pfad) → ASCII-Name
         if: runner.os == 'macOS'
@@ -52,7 +65,9 @@ jobs:
           f=(*.dmg *.exe)
           if command -v sha256sum >/dev/null; then sha256sum "${f[@]}"; else shasum -a 256 "${f[@]}"; fi > "SHA256-${{ runner.os }}.txt"
           cat "SHA256-${{ runner.os }}.txt"
+      # Nur Zweitablage: Ist der Artefakt-Speicher voll, soll das Release trotzdem erscheinen
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        continue-on-error: true
         with:
           name: Schueler-innen-Zuordnung-${{ runner.os }}
           path: |
@@ -60,12 +75,13 @@ jobs:
             dist/*.exe
             dist/SHA256-*.txt
           if-no-files-found: error
+          retention-days: 7
       - name: Als Release veröffentlichen
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
           name: Schüler_innen Zuordnung ${{ steps.v.outputs.version }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ steps.v.outputs.sha }}
           files: |
             dist/*.dmg
             dist/*.exe

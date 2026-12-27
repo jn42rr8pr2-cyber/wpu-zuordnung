@@ -60,7 +60,7 @@ npm start
 ```
 
 ## Installer bauen
-GitHub → Actions → „Installer bauen“ → *Run workflow*. Danach liegt die `.exe` unter *Releases* bzw. *Artifacts*. Die App ist nicht signiert (Windows: SmartScreen → *Weitere Informationen* → *Trotzdem ausführen*).
+GitHub → Actions → „Installer bauen“ → *Run workflow*. Danach liegt die `.exe` unter *Releases* bzw. *Artifacts*. Die App ist nicht signiert (Windows: SmartScreen → *Weitere Informationen* → *Trotzdem ausführen*). Fehlende Installer der aktuellen Version baut GitHub etwa alle 30 Minuten von selbst nach und veröffentlicht sie (`nachbauen.yml`).
 
 ## Sicherheit und Datenschutz
 - Eingelesene Dateien: höchstens 20 MB; Excel zusätzlich begrenzt (Anzahl/Größe der ZIP-Einträge, Schutz vor Zip-Bomben), PDF höchstens 50 Seiten. PDF-Leser: pdfjs-dist 6 ohne Skriptausführung.
